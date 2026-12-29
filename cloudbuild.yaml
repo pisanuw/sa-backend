@@ -1,0 +1,29 @@
+# Builds the backend image in Cloud Build with its layers cached, so a code-only change does not
+# download torch and reinstall every package again. `gcloud run deploy --source` builds from scratch
+# every time, which is why it is slow.
+#
+#   make image        build and push (from a clean checkout of main)
+#   make deploy-image deploy that image to Cloud Run (the same image can go to staging, then production)
+#
+# The first build after a change to the Dockerfile or requirements.txt is as slow as before. It fills
+# the cache, kept in Artifact Registry next to the image for 7 days.
+#
+# UNTESTED until the first run: if a step fails on permissions, the Cloud Build service account needs
+# Artifact Registry Writer on the repository.
+substitutions:
+  _REGION: us-west1
+  _REPO: cloud-run-source-deploy
+  _IMAGE: accessflow-backend
+  _TAG: manual
+
+steps:
+  - name: gcr.io/kaniko-project/executor:latest
+    args:
+      - --dockerfile=Dockerfile
+      - --context=dir:///workspace
+      - --destination=${_REGION}-docker.pkg.dev/$PROJECT_ID/${_REPO}/${_IMAGE}:${_TAG}
+      - --cache=true
+      - --cache-ttl=168h
+      - --cache-repo=${_REGION}-docker.pkg.dev/$PROJECT_ID/${_REPO}/${_IMAGE}-cache
+
+timeout: 1800s
