@@ -6,7 +6,7 @@ must fill in, so their field descriptions are part of the prompt.
 
 from typing import Literal
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, model_validator
 
 GateType = Literal[
     "AND", "OR", "NOT", "NAND", "NOR", "XOR", "XNOR", "BUF",
@@ -207,6 +207,9 @@ class ConvertResponse(BaseModel):
 # --- Slide decks: finding circuits on a slide ---------------------------------
 
 
+DiagramType = Literal["circuit", "flowchart", "chart", "other_diagram", "describe_only"]
+
+
 class DetectedRegion(BaseModel):
     x_min: int = Field(description="Left edge of the box, from 0 (left of the slide) to 1000 (right).")
     y_min: int = Field(description="Top edge of the box, from 0 (top of the slide) to 1000 (bottom).")
@@ -223,7 +226,23 @@ class DetectedRegion(BaseModel):
         "circuits, CPU or system block diagrams with unlabelled boxes, waveforms or timing diagrams on their own, "
         "truth tables, K-maps, state diagrams, equations, photos of chips, decoration."
     )
+    diagram_type: DiagramType | None = Field(
+        default=None,
+        description="What kind of figure this is. circuit: a digital logic circuit (see in_scope). flowchart: boxes and "
+        "arrows showing steps, decisions or flow. chart: a bar, line, pie or scatter chart with axes or a legend. "
+        "other_diagram: any other diagram with structure worth describing (state diagram, block diagram, tree, "
+        "timing diagram, analog circuit, truth table, K-map). describe_only: a photo, illustration or picture with "
+        "no structure to extract.",
+    )
     what: str = Field(description="A few words saying what is in the box, e.g. 'hand-drawn full adder', 'RC low-pass filter'.")
+
+    @model_validator(mode="after")
+    def _agree(self):
+        """diagram_type decides; without it, in_scope does. A circuit is in scope and nothing else is."""
+        if self.diagram_type is None:
+            self.diagram_type = "circuit" if self.in_scope else "other_diagram"
+        self.in_scope = self.diagram_type == "circuit"
+        return self
 
 
 class SlideDetection(BaseModel):

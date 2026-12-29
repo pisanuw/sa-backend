@@ -13,6 +13,10 @@ database change lists the migration to run **before** deploying (`make migrate`)
   model for edges and summaries is unchanged (`google/gemini-3.1-flash-lite`, now via OpenRouter).
 
 ### Added
+- Finding diagrams on a slide now says what kind of figure each one is (`diagram_type`: `circuit`,
+  `flowchart`, `chart`, `other_diagram` or `describe_only`), kept with the slide's detection list
+  (`regions` in `GET /lecture-decks/<id>`). Only circuits still get a box; the other kinds are listed
+  and not read yet. The first step toward one deck upload for every kind of image. No migration.
 - Logic circuits as a STEM image type, `circuit` ([docs/circuits.md](docs/circuits.md)). An image of
   a circuit is read into a netlist by an AI model; connections, Boolean expressions, truth, state and
   timing tables, a tactile schematic with its key (braille drawn as dots), CircuiTikZ source with an
@@ -102,6 +106,8 @@ database change lists the migration to run **before** deploying (`make migrate`)
   per-account hourly limit and a cap of 100 stored images.
 
 ### Fixed
+- Lecture decks: a box found by the model and then moved by the person was deleted when circuits were
+  found again on that slide. A moved box now counts as the person's own (`origin` is `drawn`).
 - `POST /longdesc` returned 500 for every request: `long_descriptions.owner_id` is NOT NULL and the route
   never set it. It now stores a placeholder owner (`anonymous`; the /ld page has no sign-in). Because the
   endpoint is open to anyone, it also validates sizes (alt text 2,000 characters, description 50,000, title

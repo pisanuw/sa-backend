@@ -395,6 +395,9 @@ def save_boxes(deck_id, page):
             old = json.loads(d.box_json)
             if any(abs(a - v) > 2 for a, v in zip(box, old)):
                 d.box_json = json.dumps(box)
+                # A box the person moved is theirs now. Finding circuits again replaces only untouched
+                # found boxes, so it must not look untouched.
+                d.origin = "drawn"
                 d.status = "draft"
                 d.reviewed = False
                 d.attempts = 0

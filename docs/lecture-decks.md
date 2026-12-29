@@ -7,7 +7,10 @@ A TA turns a lecture's slides into accessible circuits for their students, and s
    before the request answers.
 2. **Find the circuits.** One job per slide asks the model where the diagrams are and adds a draft
    box around each logic circuit (`POST /lecture-decks/<id>/slides/<n>/detect`). The frontend starts
-   a few at a time.
+   a few at a time. Every figure the model sees is kept in the slide's
+   `regions` with a `diagram_type` (`circuit`, `flowchart`, `chart`, `other_diagram`, `describe_only`);
+   only circuits get a box so far. Finding again replaces only untouched found boxes: boxes the TA drew
+   or moved, and boxes already read or reviewed, stay.
 3. **Fix the boxes.** The TA moves, adds and removes boxes and marks each slide checked
    (`PUT .../slides/<n>/boxes`).
 4. **Read each box.** One job per box crops it and reads the circuit

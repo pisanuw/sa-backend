@@ -221,6 +221,53 @@ class DeckFlowTests(unittest.TestCase):
         origins = sorted(x["origin"] for x in self.deck(d["deck_id"])["diagrams"])
         self.assertEqual(origins, ["drawn", "found"])
 
+    def test_a_found_box_the_person_moved_survives_finding_again(self):
+        d = self.make_deck()
+        self.detect(d["deck_id"])
+        found = [x for x in self.deck(d["deck_id"])["diagrams"] if x["page"] == 1][0]
+        # Moving it away from where the model put it makes it the person's box.
+        r = self.boxes(d["deck_id"], 1, [{"diagram_id": found["diagram_id"], "box": [0, 900, 100, 1000]}],
+                       confirm=False)
+        self.assertEqual(r.get_json()["diagrams"][0]["box"], [0, 900, 100, 1000])
+        self.detect(d["deck_id"])
+        boxes = [x["box"] for x in self.deck(d["deck_id"])["diagrams"] if x["page"] == 1]
+        self.assertIn([0, 900, 100, 1000], boxes)
+
+    def test_every_kind_of_figure_is_listed_but_only_circuits_become_boxes(self):
+        from backend.circuits.schemas import DetectedRegion, SlideDetection
+
+        def region(box, kind, **kw):
+            return DetectedRegion(x_min=box[0], y_min=box[1], x_max=box[2], y_max=box[3], kind="printed",
+                                  what=kind, **kw)
+
+        found = SlideDetection(regions=[
+            region([100, 100, 400, 400], "a circuit", diagram_type="circuit", in_scope=True),
+            region([500, 100, 900, 400], "a flowchart", diagram_type="flowchart", in_scope=False),
+            region([100, 500, 400, 900], "a bar chart", diagram_type="chart", in_scope=False),
+            region([500, 500, 900, 900], "a photo", diagram_type="describe_only", in_scope=False),
+        ])
+        provider = mock.Mock()
+        provider.detect_circuits.return_value = found
+        d = self.make_deck()
+        with mock.patch("backend.circuits.model.get_provider", return_value=provider):
+            j = self.detect(d["deck_id"])
+        self.assertEqual(j["status"], "done", j)
+        self.assertEqual(j["result"]["found"], 1)
+        deck = self.deck(d["deck_id"])
+        self.assertEqual([x["box"] for x in deck["diagrams"] if x["page"] == 1], [[100, 100, 400, 400]])
+        self.assertEqual([r["diagram_type"] for r in deck["slides"][0]["regions"]],
+                         ["circuit", "flowchart", "chart", "describe_only"])
+
+    def test_the_figure_type_and_in_scope_never_disagree(self):
+        from backend.circuits.schemas import DetectedRegion
+
+        base = dict(x_min=0, y_min=0, x_max=500, y_max=500, kind="printed", what="x")
+        self.assertEqual(DetectedRegion(**base, in_scope=True).diagram_type, "circuit")
+        self.assertEqual(DetectedRegion(**base, in_scope=False).diagram_type, "other_diagram")
+        wrong = DetectedRegion(**base, in_scope=True, diagram_type="flowchart")
+        self.assertFalse(wrong.in_scope)  # the type decides
+        self.assertTrue(DetectedRegion(**base, in_scope=False, diagram_type="circuit").in_scope)
+
     def test_without_a_model_finding_fails_and_says_to_draw(self):
         d = self.make_deck()
         with _Env(CIRCUITS_MOCK=None, ACCESSFLOW_OPENROUTER_API_KEY=None):
