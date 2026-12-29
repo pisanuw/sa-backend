@@ -6,6 +6,12 @@ database change lists the migration to run **before** deploying (`make migrate`)
 
 ## [Unreleased]
 
+### Removed
+- Direct Google Gemini access. `GEMINI_API_KEY` and `GEMINI_BASE_URL` are no longer read, and every
+  AI call goes through OpenRouter (`ACCESSFLOW_OPENROUTER_API_KEY`). If `GEMINI_API_KEY` is still set
+  on a deployment it is ignored. Detach it from the service, then delete the secret. The default
+  model for edges and summaries is unchanged (`google/gemini-3.1-flash-lite`, now via OpenRouter).
+
 ### Added
 - Logic circuits as a STEM image type, `circuit` ([docs/circuits.md](docs/circuits.md)). An image of
   a circuit is read into a netlist by an AI model; connections, Boolean expressions, truth, state and
@@ -17,7 +23,7 @@ database change lists the migration to run **before** deploying (`make migrate`)
   - `GET /circuits/options`, `POST /jobs/process-circuit`, `POST /flowcharts/<id>/circuit/edit`
     (change a circuit in words) and `POST /circuits/preview`.
   - Default model Claude Haiku 5.5 through OpenRouter (`LLM_MODEL_CIRCUIT`), a choice that can be
-    changed. Needs `ACCESSFLOW_OPENROUTER_API_KEY`; falls back to the Gemini default without it.
+    changed. Needs `ACCESSFLOW_OPENROUTER_API_KEY`.
   - `backend/llm.py` gains `structured_completion()` (pydantic-typed answers).
   - Circuit research event types (`Create_Circuit`, `Circuit_*_Viewed`, `Circuit_Edited`, ...).
   - Hourly allowances per person (`CIRCUIT_JOBS_PER_HOUR`, `DECK_*_PER_HOUR`) are counted from

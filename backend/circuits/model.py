@@ -139,25 +139,10 @@ def mock_enabled() -> bool:
     return True
 
 
-_warned_fallback = False
-
-
 def resolved_model() -> str | None:
-    """The model circuits will use here, or None when no AI model is configured.
-
-    LLM_MODEL_CIRCUIT (default Claude Haiku 5.5) goes through OpenRouter. Without an OpenRouter key
-    but with GEMINI_API_KEY, circuits fall back to the Gemini default so they still work.
-    """
-    global _warned_fallback
-    model = llm.MODEL_CIRCUIT
-    if llm.can_route(model):
-        return model
-    if llm.can_route(llm.DEFAULT_MODEL):
-        if not _warned_fallback:
-            log.warning("Circuits: %s needs ACCESSFLOW_OPENROUTER_API_KEY; falling back to %s", model, llm.DEFAULT_MODEL)
-            _warned_fallback = True
-        return llm.DEFAULT_MODEL
-    return None
+    """The model circuits will use here (LLM_MODEL_CIRCUIT, default Claude Haiku 5.5, through
+    OpenRouter), or None when no OpenRouter key is set."""
+    return llm.MODEL_CIRCUIT if llm.is_configured() else None
 
 
 def get_provider() -> Provider:

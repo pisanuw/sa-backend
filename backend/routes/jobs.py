@@ -163,7 +163,7 @@ def chart_extraction_options():
     o = extraction_options()
     return jsonify({
         "local": o["local"],   # built-in reader: the image is not sent to a third party
-        "llm": o["llm"],       # AI model (Gemini via OpenRouter): needs the person's agreement
+        "llm": o["llm"],       # AI model (through OpenRouter): needs the person's agreement
         "mode": os.environ.get("CHART_EXTRACTOR") or ("unichart" if o["local"] else "llm"),
     }), 200
 
@@ -172,7 +172,7 @@ def chart_extraction_options():
 @require_auth
 def enqueue_extract_chart_job():
     """Read a chart image into a table. Form fields: `file`, and `allow_llm` = "true" only when the
-    person has chosen to send the image to the AI model (Gemini through OpenRouter). Without it the
+    person has chosen to send the image to the AI model (through OpenRouter). Without it the
     image is never sent to a third party."""
     file = request.files.get("file")
     if not file or not file.filename:

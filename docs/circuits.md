@@ -70,11 +70,7 @@ is the model we tested the most with these prompts, not a requirement. Set `LLM_
 any OpenRouter model that accepts images and structured outputs.
 
 - Calls go through `backend/llm.py`'s `structured_completion()` and need
-  `ACCESSFLOW_OPENROUTER_API_KEY`. A `google/...` model goes to Gemini directly when
-  `GEMINI_API_KEY` is set; other models always go through OpenRouter, because the Gemini endpoint
-  can't serve them.
-- Without an OpenRouter key but with `GEMINI_API_KEY`, circuits fall back to the Gemini default
-  (`LLM_MODEL_SUMMARY`'s default) and log a warning once.
+  `ACCESSFLOW_OPENROUTER_API_KEY`. Without it, circuits report that no AI model is configured.
 - `CIRCUIT_EXTRACT_EFFORT` (`medium`) and `CIRCUIT_DESCRIBE_EFFORT` (`low`) set the reasoning effort
   sent to OpenRouter. `CIRCUIT_EXTRACTION_RETRIES` (1) re-asks once when the netlist fails validation.
 - If the description call fails, a template description is used and the result carries a warning.
