@@ -190,9 +190,11 @@ def extraction_options():
     """What this deployment can do, so the page can show only real choices.
     local: the built-in reader (UniChart) is configured; no third party sees the image.
     llm:   the AI model (through OpenRouter) is configured; it needs the person's agreement."""
+    from backend import llm
+
     return {
         "local": bool(os.environ.get("UNICHART_URL")),
-        "llm": bool(os.environ.get("ACCESSFLOW_OPENROUTER_API_KEY")),
+        "llm": llm.is_configured(),  # same key cleanup as the call itself (stray quotes, spaces)
     }
 
 

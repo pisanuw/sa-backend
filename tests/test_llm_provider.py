@@ -57,6 +57,14 @@ class OpenRouterOnlyTests(unittest.TestCase):
             self.assertEqual(llm.complete("hello", model="google/gemini-x", retries=1), "hi")
         self.assertEqual(client.chat.completions.create.call_args.kwargs["model"], "google/gemini-x")
 
+    def test_the_options_page_agrees_with_the_client_about_a_junk_key(self):
+        from backend.pipeline import chart_extract
+
+        for key, expected in (('  ""  ', False), (" 'or-key' ", True)):
+            self.env(ACCESSFLOW_OPENROUTER_API_KEY=key)
+            self.assertEqual(chart_extract.extraction_options()["llm"], expected)
+            self.assertEqual(llm.is_configured(), expected)
+
 
 if __name__ == "__main__":
     unittest.main()
