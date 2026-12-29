@@ -223,7 +223,7 @@ class DeckFlowTests(unittest.TestCase):
 
     def test_without_a_model_finding_fails_and_says_to_draw(self):
         d = self.make_deck()
-        with _Env(CIRCUITS_MOCK=None, ACCESSFLOW_OPENROUTER_API_KEY=None, GEMINI_API_KEY=None):
+        with _Env(CIRCUITS_MOCK=None, ACCESSFLOW_OPENROUTER_API_KEY=None):
             j = self.detect(d["deck_id"])
         self.assertEqual(j["status"], "failed")
         self.assertIn("Draw the boxes by hand", j["error"])
@@ -345,7 +345,7 @@ class DeckFlowTests(unittest.TestCase):
     def test_a_failed_read_can_be_entered_by_hand(self):
         d = self.make_deck()
         diagram_id = self.boxes(d["deck_id"], 1, [{"box": [250, 300, 750, 800]}]).get_json()["diagrams"][0]["diagram_id"]
-        with _Env(CIRCUITS_MOCK=None, ACCESSFLOW_OPENROUTER_API_KEY=None, GEMINI_API_KEY=None):
+        with _Env(CIRCUITS_MOCK=None, ACCESSFLOW_OPENROUTER_API_KEY=None):
             j = self.job(self.read(d["deck_id"], diagram_id))
         self.assertEqual(j["status"], "failed")
         g = self.c.get(f"/lecture-decks/{d['deck_id']}/diagrams/{diagram_id}").get_json()

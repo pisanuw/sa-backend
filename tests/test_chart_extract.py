@@ -237,7 +237,7 @@ class OptionsAndGuestTests(unittest.TestCase):
             o = self.client.get("/chart-extraction/options").get_json()
         self.assertTrue(o["local"] and o["llm"])
         self.assertEqual(o["mode"], "unichart")
-        env = {k: v for k, v in os.environ.items() if k not in ("UNICHART_URL", "ACCESSFLOW_OPENROUTER_API_KEY", "GEMINI_API_KEY", "CHART_EXTRACTOR")}
+        env = {k: v for k, v in os.environ.items() if k not in ("UNICHART_URL", "ACCESSFLOW_OPENROUTER_API_KEY", "CHART_EXTRACTOR")}
         with mock.patch.dict(os.environ, env, clear=True):
             o = self.client.get("/chart-extraction/options").get_json()
         self.assertFalse(o["local"] or o["llm"])

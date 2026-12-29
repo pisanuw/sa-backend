@@ -137,7 +137,7 @@ class CircuitJobTests(unittest.TestCase):
         self.assertGreater(d["max_image_bytes"], 0)
 
     def test_options_without_a_model(self):
-        with _Env(CIRCUITS_MOCK=None, ACCESSFLOW_OPENROUTER_API_KEY=None, GEMINI_API_KEY=None):
+        with _Env(CIRCUITS_MOCK=None, ACCESSFLOW_OPENROUTER_API_KEY=None):
             d = self.c.get("/circuits/options").get_json()
         self.assertFalse(d["available"])
 
@@ -183,7 +183,7 @@ class CircuitJobTests(unittest.TestCase):
         self.assertIn("too many pixels", j["error"])
 
     def test_no_model_configured_fails_the_job_with_a_message(self):
-        with _Env(CIRCUITS_MOCK=None, ACCESSFLOW_OPENROUTER_API_KEY=None, GEMINI_API_KEY=None):
+        with _Env(CIRCUITS_MOCK=None, ACCESSFLOW_OPENROUTER_API_KEY=None):
             r = self.upload()
         j = self.job(r.get_json()["job_id"])
         self.assertEqual(j["status"], "failed")

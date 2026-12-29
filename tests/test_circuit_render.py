@@ -37,7 +37,6 @@ class RenderErrorTests(unittest.TestCase):
 
 SECRETS = {
     "ACCESSFLOW_OPENROUTER_API_KEY": "sk-or-test",
-    "GEMINI_API_KEY": "gm-test",
     "DATABASE_URL": "postgresql://user:pw@db/app",
     "SUPABASE_JWT_SECRET": "jwt-test",
 }
