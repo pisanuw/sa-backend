@@ -13,6 +13,9 @@ database change lists the migration to run **before** deploying (`make migrate`)
   model for edges and summaries is unchanged (`google/gemini-3.1-flash-lite`, now via OpenRouter).
 
 ### Added
+- `cloudbuild.yaml`, `make image` and `make deploy-image`: build the container in Cloud Build with its
+  layers cached (so a code-only change skips the torch and package installs) and deploy the same image to
+  staging, then production. The `gcloud run deploy --source` command still works. Untested until the first run.
 - Finding diagrams on a slide now says what kind of figure each one is (`diagram_type`: `circuit`,
   `flowchart`, `chart`, `other_diagram` or `describe_only`), kept with the slide's detection list
   (`regions` in `GET /lecture-decks/<id>`). Only circuits still get a box; the other kinds are listed

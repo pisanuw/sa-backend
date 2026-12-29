@@ -203,6 +203,20 @@ gcloud run deploy accessflow-backend \
 A missing or bad OpenRouter key fails every AI call (a bad one with
 `401 User not found`).
 
+**Faster builds.** `--source` rebuilds every layer each time (torch alone is several minutes). To reuse
+layers, build with `cloudbuild.yaml` and deploy the image:
+
+```bash
+make image                                    # from a clean checkout of main; fills the layer cache
+make deploy-image SERVICE=accessflow-backend-staging
+make deploy-image SERVICE=accessflow-backend  # the same image you tested on staging
+```
+
+The first build after a change to the Dockerfile or `requirements.txt` is as slow as before; later
+builds that only change code should take a few minutes. `deploy-image` leaves the service's settings
+(environment variables, secrets, memory) as they are; use the full command above to change them.
+Deploying the image that staging already ran means production gets exactly what was tested.
+
 The container sets `RUN_JOBS_INLINE=1` by default. Cold starts load torch and
 take tens of seconds. Then set `VITE_API_URL` to the service URL in the
 frontend's Vercel project and redeploy it (Vite reads it at build time, so an
