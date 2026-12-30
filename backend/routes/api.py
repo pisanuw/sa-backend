@@ -139,7 +139,39 @@ def get_owned_flowchart_or_404(flowchart_id: str) -> Flowchart:
     return r
 
 
-CIRCUIT_TYPE = "circuit"
+from backend.chart_validation import ChartValidationError, clean_chart_json
+from backend.image_types import (
+    CHART_TYPE,
+    CIRCUIT_TYPE,
+    DESCRIBED_TYPE,
+    FIXED_SHAPE_TYPES,
+    MAX_TYPE_LENGTH,
+)
+
+
+def json_data_for_type(flowchart_type, json_data, previous_json_data=None):
+    """The json_data to store for this kind of STEM image. Raises _CircuitRejected or
+    ChartValidationError (both become a 400)."""
+    if flowchart_type == CIRCUIT_TYPE:
+        return circuit_json_for_save(json_data, previous_json_data)
+    if flowchart_type == CHART_TYPE:
+        return clean_chart_json(json_data)
+    if flowchart_type == DESCRIBED_TYPE:
+        return {}  # nothing structured: the description is the content
+    return json_data
+
+
+def type_change_error(old, new):
+    """Why a row can't change from `old` to `new`, or None. The shape of json_data differs by kind."""
+    if old == new or (old not in FIXED_SHAPE_TYPES and new not in FIXED_SHAPE_TYPES):
+        return None
+    if old == CIRCUIT_TYPE:
+        return "A circuit can't be changed to another image type"
+    if new == CIRCUIT_TYPE:
+        return "An image can't be changed into a circuit; create a new circuit instead"
+    if old in FIXED_SHAPE_TYPES:
+        return f"A {old} image can't be changed to another image type"
+    return f"An image can't be changed into a {new} image; create a new one instead"
 
 
 class _CircuitRejected(Exception):
@@ -252,8 +284,9 @@ def create_flowchart():
             return error(400, "Flowchart with this ID already exists")
 
         flowchart_type = data.get("flowchart_type", "unknown")
-        if flowchart_type == CIRCUIT_TYPE:
-            json_data = circuit_json_for_save(json_data)
+        if not isinstance(flowchart_type, str) or not flowchart_type or len(flowchart_type) > MAX_TYPE_LENGTH:
+            return error(400, f"flowchart_type must be text of at most {MAX_TYPE_LENGTH} characters")
+        json_data = json_data_for_type(flowchart_type, json_data)
 
         r = Flowchart(
             flowchart_id=flowchart_id,
@@ -304,6 +337,9 @@ def create_flowchart():
     except _CircuitRejected as e:
         db.session.rollback()
         return circuit_error(e)
+    except ChartValidationError as e:
+        db.session.rollback()
+        return error(400, f"The chart can't be saved: {e}")
     except ImageError as e:
         db.session.rollback()
         return error(400, str(e))
@@ -368,17 +404,19 @@ def update_flowchart(flowchart_id):
 
         had_summary_before = bool(r.summary and r.summary.strip())
 
-        # A circuit stays a circuit: its json_data has a different shape from other STEM images.
-        is_circuit = r.flowchart_type == CIRCUIT_TYPE
-        if "flowchart_type" in data and (data["flowchart_type"] == CIRCUIT_TYPE) != is_circuit:
-            if is_circuit:
-                return error(400, "A circuit can't be changed to another image type")
-            return error(400, "An image can't be changed into a circuit; create a new circuit instead")
+        # A circuit, a chart and a described image keep their kind: each has its own json_data shape.
+        if "flowchart_type" in data:
+            new_type = data["flowchart_type"]
+            if not isinstance(new_type, str) or not new_type or len(new_type) > MAX_TYPE_LENGTH:
+                return error(400, f"flowchart_type must be text of at most {MAX_TYPE_LENGTH} characters")
+            problem = type_change_error(r.flowchart_type, new_type)
+            if problem:
+                return error(400, problem)
 
         if "json_data" in data:
             jd = data["json_data"]
-            if is_circuit:
-                r.json_data = json.dumps(circuit_json_for_save(jd, r.json_data))
+            if r.flowchart_type in FIXED_SHAPE_TYPES:
+                r.json_data = json.dumps(json_data_for_type(r.flowchart_type, jd, r.json_data))
             elif isinstance(jd, str):
                 # validate
                 json.loads(jd)
@@ -427,6 +465,9 @@ def update_flowchart(flowchart_id):
     except _CircuitRejected as e:
         db.session.rollback()
         return circuit_error(e)
+    except ChartValidationError as e:
+        db.session.rollback()
+        return error(400, f"The chart can't be saved: {e}")
     except ImageError as e:
         db.session.rollback()
         return error(400, str(e))
