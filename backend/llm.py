@@ -23,6 +23,8 @@ MODEL_SUMMARY = os.environ.get("LLM_MODEL_SUMMARY") or DEFAULT_MODEL
 # Reading a chart image into a table. Defaults to the edges model (what chart reading used before it had
 # its own setting), so changing LLM_MODEL_CHART changes only charts.
 MODEL_CHART = os.environ.get("LLM_MODEL_CHART") or MODEL_EDGES
+# Saying what kind of figure a picture is. A short answer from a cheap model.
+MODEL_CLASSIFY = os.environ.get("LLM_MODEL_CLASSIFY") or DEFAULT_MODEL
 
 _client: Optional[OpenAI] = None
 

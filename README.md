@@ -131,6 +131,7 @@ To mimic production: `.venv/bin/gunicorn backend.wsgi:app --bind 127.0.0.1:4999 
 | `ACCESSFLOW_OPENROUTER_API_KEY` | OpenRouter key |
 | `LLM_MODEL_EDGES`, `LLM_MODEL_SUMMARY` | OpenRouter model slugs, default `google/gemini-3.1-flash-lite` |
 | `LLM_MODEL_CHART`, `CHART_READS_PER_HOUR` | Model that reads chart pictures (default: the `LLM_MODEL_EDGES` model), and chart reads per person per hour (default 60) |
+| `LLM_MODEL_CLASSIFY`, `CLASSIFY_PER_HOUR` | Model that says what kind of figure a picture is (default: the summary model), and classifications per person per hour (default 60) |
 | `GOOGLE_CREDENTIALS` | Optional service-account JSON (one line) for hosts without ADC |
 | `CORS_ORIGINS` | Comma-separated extra allowed origins, e.g. the Vercel URL |
 | `CORS_ORIGIN_PATTERNS` | Comma-separated https origin patterns where `*` matches `a-z`, `0-9` and `-` only, e.g. `https://frontend-git-*-stem-accessibility.vercel.app` for Vercel preview branches. A pattern needs a literal domain after the last `*`; others are ignored. |

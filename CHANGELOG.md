@@ -7,6 +7,21 @@ database change lists the migration to run **before** deploying (`make migrate`)
 ## [Unreleased]
 
 ### Added
+- `POST /jobs/classify-image`: says what kind of figure one picture is (circuit, flowchart, tree,
+  binary tree, linked list, chart, other diagram, or decorative picture, among others) so a page can offer the right way
+  to read it. It needs `allow_llm=true` on every request (without it nothing is sent and the answer is
+  400 with `needs_ai_consent`), is limited per person per hour (`CLASSIFY_PER_HOUR`, default 60), reads
+  and saves nothing else, and drops the picture from the job afterwards. The result is
+  `{kind, stored_type, what}`; `stored_type` is the `flowchart_type` to save it under (other diagrams
+  and photos are saved as `described`). New setting `LLM_MODEL_CLASSIFY`, default the summary model.
+- `backend/figure_kinds.py`: the one list of figure kinds and what each is stored as, chosen to match
+  what lecture slides actually hold (circuit, flowchart, tree, binary tree, linked list, chart, table,
+  other diagram, illustration, photograph, decorative). It replaces `describe_only`, which older
+  slide detections still carry and which is read as a described image. Slide detection uses it, so it
+  also tells trees, binary trees and linked lists apart. Decks still make boxes only for circuits.
+- Slide detection treats a figure made of connected parts as one box, marks decorative pictures, and
+  keeps a `context` for each figure: the slide's own title, caption or nearby text, saved with the slide's
+  detection list so the description step can use it later. No migration (regions are stored as JSON).
 - Continuous integration (GitHub Actions, `.github/workflows/ci.yml`): the unit tests run on every pull
   request and every push to `main`, in a job called `check`, on Python 3.12 with CPU-only torch like the
   Docker image. Until now the backend tests only ran when someone ran `make test`. Add `check` as a
@@ -47,7 +62,7 @@ database change lists the migration to run **before** deploying (`make migrate`)
   layers cached (so a code-only change skips the torch and package installs) and deploy the same image to
   staging, then production. The `gcloud run deploy --source` command still works. Untested until the first run.
 - Finding diagrams on a slide now says what kind of figure each one is (`diagram_type`: `circuit`,
-  `flowchart`, `chart`, `other_diagram` or `describe_only`), kept with the slide's detection list
+  `flowchart`, `chart`, `other_diagram`, ... see `backend/figure_kinds.py`), kept with the slide's detection list
   (`regions` in `GET /lecture-decks/<id>`). Only circuits still get a box; the other kinds are listed
   and not read yet. The first step toward one deck upload for every kind of image. No migration.
 - Logic circuits as a STEM image type, `circuit` ([docs/circuits.md](docs/circuits.md)). An image of

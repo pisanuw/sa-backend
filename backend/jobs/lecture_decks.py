@@ -98,7 +98,7 @@ def detect_slide(deck: LectureDeck, slide: LectureSlide) -> dict:
         except ValueError:
             continue
         regions.append({"box": box, "in_scope": r.in_scope, "diagram_type": r.diagram_type, "kind": r.kind,
-                        "what": r.what[:200]})
+                        "what": r.what[:200], "context": (r.context or "").strip()[:300]})
 
     existing = LectureDiagram.query.filter_by(deck_id=deck.deck_id, page=slide.page).all()
     kept = []

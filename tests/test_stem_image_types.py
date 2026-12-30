@@ -123,6 +123,19 @@ class RouteTests(unittest.TestCase):
         self.c.put(f"/flowcharts/{d['flowchart_id']}", json={"json_data": {"nodes": [1]}})
         self.assertEqual(self.stored(d["flowchart_id"])["json_data"], {})
 
+    # ---- listing ---------------------------------------------------------------------------
+
+    def test_a_public_chart_and_described_image_are_listed_in_browse_without_their_data(self):
+        chart = self.made("chart", CHART, sharing="public", title="Browse chart")
+        described = self.made("described", {}, sharing="public", title="Browse described", short_alt="A cell.")
+        private = self.made("chart", CHART, sharing="private", title="Hidden chart")
+        listed = {r["title"]: r for r in self.c.get("/repo").get_json()}
+        self.assertEqual(listed["Browse chart"]["flowchart_type"], "chart")
+        self.assertEqual(listed["Browse described"]["flowchart_type"], "described")
+        self.assertNotIn("json_data", listed["Browse chart"])
+        self.assertNotIn("Hidden chart", listed)
+        self.assertTrue(chart["flowchart_id"] and described["flowchart_id"] and private["flowchart_id"])
+
     # ---- a kind is for life --------------------------------------------------------------
 
     def test_a_row_cannot_change_between_kinds(self):

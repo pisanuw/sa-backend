@@ -159,6 +159,21 @@ def process_extract_chart_job(job: Job, payload: dict):
         db.session.commit()
 
 
+def process_classify_image_job(job: Job, payload: dict):
+    """Picture -> what kind of figure it is. Classifies only; the picture is emptied from the job
+    afterwards (complete_job and fail_job do it, and this does it on any other way out)."""
+    from backend.pipeline.classify import ClassifyError, classify_image
+
+    try:
+        result = classify_image(base64.b64decode(payload["image_b64"]), payload.get("image_mime") or "image/png")
+    except ClassifyError as e:
+        fail_job(job, str(e))
+        return
+    finally:
+        job.payload = "{}"
+    complete_job(job, result)
+
+
 # Circuit and lecture deck jobs show their error to the person. Errors they expect are written for
 # that (CircuitJobError, DeckJobError); anything else goes to the server log with its traceback, and
 # the person sees only one of these fixed messages, never the exception text.
@@ -280,6 +295,10 @@ def process_job(job: Job):
 
     if job.type == "extract_chart":
         process_extract_chart_job(job, payload)
+        return
+
+    if job.type == "classify_image":
+        process_classify_image_job(job, payload)
         return
 
     if job.type == "test":
