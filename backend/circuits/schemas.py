@@ -234,7 +234,7 @@ class DetectedRegion(BaseModel):
         description="What kind of figure this is. circuit: a digital logic circuit (see in_scope). flowchart: boxes and "
         "arrows showing steps, decisions or flow. tree: one root, every other node has one parent. bt: a binary tree. "
         "ll: a linked list. chart: a bar, line, pie or scatter chart with axes or a legend. table: rows and columns of "
-        "values or text. other_diagram: any other diagram with structure worth describing (labelled anatomy or biology "
+        "values or text. equation: a math equation or formula. other_diagram: any other diagram with structure worth describing (labelled anatomy or biology "
         "diagram, state or block diagram, timing diagram, analog circuit, K-map, infographic). illustration: a drawing or "
         "painting, a labelled figure of a thing, a comic strip. photograph: a photograph, micrograph, screenshot or "
         "video frame. decorative: a logo, headshot, border or other picture with no instructional content.",
