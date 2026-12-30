@@ -6,6 +6,19 @@ database change lists the migration to run **before** deploying (`make migrate`)
 
 ## [Unreleased]
 
+### Added
+- Charts and described images can be saved as STEM images (`POST` and `PUT /flowcharts` with
+  `flowchart_type` `"chart"` or `"described"`), so they share the same title, short alt text, long
+  description, original picture, sharing, `/p/` page and Browse listing as every other image. A chart
+  row's `json_data` is `{dataset, config, spec?}`, checked by the same rules as `POST /charts`
+  (a bad table, a setting naming a missing column or a spec that could fetch something is refused with a
+  400). A described image keeps no structure: its `json_data` is always `{}`. Nothing is migrated and
+  `/charts` and `/longdesc` are unchanged; this only makes the new rows possible.
+- A saved image can no longer change between kinds (circuit, chart, described, or an ordinary
+  flowchart-style type), because its `json_data` would stop matching. Circuits already behaved this way
+  and keep their messages. `flowchart_type` must be text of at most 16 characters.
+- Guests cannot save charts or described images (they need an account, like circuits).
+
 ### Changed
 - Reading a chart picture with the AI model now works like the circuit and deck reads. The model
   answers in a fixed shape (`ChartRead`) that is checked, so a malformed answer is refused instead of

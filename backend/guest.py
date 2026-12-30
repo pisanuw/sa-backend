@@ -162,4 +162,7 @@ def validate_payload(data: dict):
     if clean["flowchart_type"] == "circuit":
         # Circuits need an account: they are built by the circuit pipeline, which guests can't use.
         return None, "Sign in to save a circuit"
+    if clean["flowchart_type"] in ("chart", "described"):
+        # Charts and described images have their own data shape, checked on the signed-in route.
+        return None, "Sign in to save a chart or a described image"
     return clean, None
