@@ -6,6 +6,19 @@ database change lists the migration to run **before** deploying (`make migrate`)
 
 ## [Unreleased]
 
+### Changed
+- Reading a chart picture with the AI model now works like the circuit and deck reads. The model
+  answers in a fixed shape (`ChartRead`) that is checked, so a malformed answer is refused instead of
+  parsed by hand. The prompt moved to `pipeline/prompts/chart.md` and tells the model to treat text in
+  the picture as content, never instructions. The chart reader takes the image bytes, so the job and
+  guest route no longer write a temporary file. Failures show a readable message instead of raw error
+  text, and the read no longer retries three times inside one request.
+- New setting `LLM_MODEL_CHART` for the chart model. It defaults to `LLM_MODEL_EDGES`, which charts
+  used before, so nothing changes until you set it.
+- `POST /jobs/extract-chart` is limited per person per hour (`CHART_READS_PER_HOUR`, default 60) and
+  answers 429 past that, counted from the jobs table like the circuit and deck allowances. Nothing
+  else about consent (`allow_llm`) changed.
+
 ### Removed
 - Direct Google Gemini access. `GEMINI_API_KEY` and `GEMINI_BASE_URL` are no longer read, and every
   AI call goes through OpenRouter (`ACCESSFLOW_OPENROUTER_API_KEY`). If `GEMINI_API_KEY` is still set

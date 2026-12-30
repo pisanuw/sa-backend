@@ -4,19 +4,22 @@ Two interchangeable extractors sit behind `extract_chart`:
 
   unichart  a small local model run as a separate service (UNICHART_URL). No third party sees the
             image, no credits are spent.
-  llm       a vision LLM through OpenRouter (llm.complete). Sends the image to a third party, so it
-            only runs when the caller passes allow_llm=True.
+  llm       a vision LLM through OpenRouter (llm.structured_completion, answering with a ChartRead).
+            Sends the image to a third party, so it only runs when the caller passes allow_llm=True.
 
 UniChart is tried first. When its result looks incomplete (several series, a pie, nothing numeric)
 and the person has agreed to the LLM, the LLM is used instead; if they have not, UniChart's result
 is returned with a warning. Nothing here saves anything: the caller validates the result with
 chart_validation before it is returned or stored.
 """
-import json
 import os
 import re
 from dataclasses import dataclass, field
-from typing import List, Optional
+from functools import lru_cache
+from pathlib import Path
+from typing import List, Literal, Optional
+
+from pydantic import BaseModel, Field
 
 MAX_ROWS = 5000
 MAX_COLS = 100
@@ -25,15 +28,29 @@ MONTHS = {
     "january", "february", "march", "april", "june", "july", "august", "september", "october",
     "november", "december",
 }
-LLM_PROMPT = (
-    "Extract the data behind this chart as a table. Reply with JSON only: "
-    '{"chart_type": one of "bar", "line", "pie", "scatter", "histogram", "boxplot", "other", '
-    '"title": string or null, "x_label": string or null, "y_label": string or null, '
-    '"values_printed": true if the chart prints its values, else false, '
-    '"columns": [first column is the category or x label, then one column per series], '
-    '"rows": [[...], ...]}. Use numbers (no units or % signs) for values. '
-    "If values are not printed, estimate them from the axis as precisely as you can."
-)
+LLM_ASK = "Read the data behind this chart."
+LLM_MAX_TOKENS = 4000
+LLM_TEMPERATURE = 0
+PRESETS_FROM_LLM = {"bar", "line", "pie", "scatter", "histogram", "boxplot"}
+
+
+@lru_cache
+def _prompt() -> str:
+    return (Path(__file__).parent / "prompts" / "chart.md").read_text(encoding="utf-8").strip()
+
+
+class ChartRead(BaseModel):
+    """What the model answers with when it reads a chart picture."""
+
+    chart_type: Literal["bar", "line", "pie", "scatter", "histogram", "boxplot", "other"] = Field(
+        description="The kind of chart.")
+    title: Optional[str] = Field(description="The chart's title as printed, or null.")
+    x_label: Optional[str] = Field(description="The horizontal axis label as printed, or null.")
+    y_label: Optional[str] = Field(description="The vertical axis label as printed, or null.")
+    values_printed: bool = Field(description="True only when the chart itself prints its values.")
+    columns: List[str] = Field(description="First the category or x column, then one column per series.")
+    rows: List[List[Optional[str | float]]] = Field(
+        description="One row per category or x value, in the order of `columns`. Numbers for values.")
 
 
 class ConsentRequired(Exception):
@@ -137,7 +154,7 @@ def suggest_chart_type(columns, rows):
 
 # ---- backends ------------------------------------------------------------------------------
 
-def extract_with_unichart(image_path: str) -> ChartExtraction:
+def extract_with_unichart(image: bytes, media_type: str = "image/png") -> ChartExtraction:
     url = os.environ.get("UNICHART_URL")
     if not url:
         raise ExtractionError("the built-in chart reader is not configured")
@@ -146,14 +163,13 @@ def extract_with_unichart(image_path: str) -> ChartExtraction:
     headers = {}
     if os.environ.get("UNICHART_TOKEN"):
         headers["X-Service-Token"] = os.environ["UNICHART_TOKEN"]
-    with open(image_path, "rb") as f:
-        try:
-            resp = requests.post(url.rstrip("/") + "/extract", files={"image": f},
-                                 headers=headers, timeout=120)
-            resp.raise_for_status()
-            raw = resp.json().get("table", "")
-        except Exception as e:
-            raise ExtractionError(f"the built-in chart reader failed: {str(e)[:200]}")
+    try:
+        resp = requests.post(url.rstrip("/") + "/extract", files={"image": ("chart", image, media_type)},
+                             headers=headers, timeout=120)
+        resp.raise_for_status()
+        raw = resp.json().get("table", "")
+    except Exception as e:
+        raise ExtractionError(f"the built-in chart reader failed: {str(e)[:200]}")
     header, body = parse_unichart_table(raw)
     columns, rows = _normalise(header, body)
     return ChartExtraction(
@@ -162,25 +178,24 @@ def extract_with_unichart(image_path: str) -> ChartExtraction:
     )
 
 
-def extract_with_llm(image_path: str) -> ChartExtraction:
+def extract_with_llm(image: bytes, media_type: str = "image/png") -> ChartExtraction:
+    """Read the chart with the AI model. Raises ExtractionError with a message safe to show."""
     from backend import llm
 
-    reply = llm.complete(LLM_PROMPT, model=llm.MODEL_EDGES, image_path=image_path, json_mode=True,
-                         temperature=0, max_tokens=4000)
     try:
-        d = json.loads(reply)
-        header, body = d["columns"], d["rows"]
-    except Exception:
-        raise ExtractionError("the AI model did not return a table")
-    columns, rows = _normalise(header, body)
-    ctype = d.get("chart_type")
+        read = llm.structured_completion(
+            ChartRead, system=_prompt(), content=llm.image_content(image, media_type, LLM_ASK),
+            model=llm.MODEL_CHART, max_tokens=LLM_MAX_TOKENS, temperature=LLM_TEMPERATURE)
+    except llm.LLMError as e:
+        raise ExtractionError(f"the AI model could not read this chart: {e}") from e
+    columns, rows = _normalise(read.columns, read.rows)
+    if not rows:
+        raise ExtractionError("the AI model did not find any data in this chart")
     return ChartExtraction(
         columns=columns, rows=rows, extractor="llm",
-        chart_type=ctype if ctype in {"bar", "line", "pie", "scatter", "histogram", "boxplot"}
-        else suggest_chart_type(columns, rows),
-        title=d.get("title") or None, x_label=d.get("x_label") or None,
-        y_label=d.get("y_label") or None,
-        values_are_estimated=not bool(d.get("values_printed")),
+        chart_type=read.chart_type if read.chart_type in PRESETS_FROM_LLM else suggest_chart_type(columns, rows),
+        title=read.title or None, x_label=read.x_label or None, y_label=read.y_label or None,
+        values_are_estimated=not read.values_printed,
     )
 
 
@@ -211,23 +226,25 @@ def looks_incomplete(x: ChartExtraction) -> Optional[str]:
     return None
 
 
-def extract_chart(image_path: str, *, allow_llm: bool, mode: Optional[str] = None) -> ChartExtraction:
-    """mode: "unichart" (default when UNICHART_URL is set) or "llm". allow_llm is the person's
-    explicit choice; it is never assumed."""
+def extract_chart(image: bytes, media_type: str, *, allow_llm: bool, mode: Optional[str] = None) -> ChartExtraction:
+    """Read a chart picture (its bytes and media type) into a table.
+
+    mode: "unichart" (default when UNICHART_URL is set) or "llm". allow_llm is the person's
+    explicit choice; it is never assumed. Raises ConsentRequired or ExtractionError."""
     mode = mode or os.environ.get("CHART_EXTRACTOR") or ("unichart" if os.environ.get("UNICHART_URL") else "llm")
 
     if mode == "llm":
         if not allow_llm:
             raise ConsentRequired("sending this image to the AI model needs your agreement")
-        return extract_with_llm(image_path)
+        return extract_with_llm(image, media_type)
 
-    local = extract_with_unichart(image_path)
+    local = extract_with_unichart(image, media_type)
     why = looks_incomplete(local)
     if why is None:
         return local
     if allow_llm:
         try:
-            return extract_with_llm(image_path)
+            return extract_with_llm(image, media_type)
         except (ExtractionError, RuntimeError) as e:
             local.warnings.append(f"The AI model could not read this chart ({e}); showing the built-in reader's result, which may be incomplete.")
             return local

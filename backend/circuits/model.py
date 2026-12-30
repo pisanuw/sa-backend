@@ -4,7 +4,6 @@ The LLM implementation goes through `backend.llm.structured_completion`, so mode
 the environment (`LLM_MODEL_CIRCUIT`), never from a request.
 """
 
-import base64
 import io
 import logging
 import os
@@ -46,8 +45,7 @@ class Provider(ABC):
 
 
 def _image_content(image: bytes, media_type: str, user_text: str) -> list:
-    data_url = f"data:{media_type};base64,{base64.standard_b64encode(image).decode('ascii')}"
-    return [{"type": "image_url", "image_url": {"url": data_url}}, {"type": "text", "text": user_text}]
+    return llm.image_content(image, media_type, user_text)
 
 
 class LLMProvider(Provider):

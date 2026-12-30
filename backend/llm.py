@@ -20,6 +20,9 @@ DEFAULT_MODEL = "google/gemini-3.1-flash-lite"
 
 MODEL_EDGES = os.environ.get("LLM_MODEL_EDGES") or DEFAULT_MODEL
 MODEL_SUMMARY = os.environ.get("LLM_MODEL_SUMMARY") or DEFAULT_MODEL
+# Reading a chart image into a table. Defaults to the edges model (what chart reading used before it had
+# its own setting), so changing LLM_MODEL_CHART changes only charts.
+MODEL_CHART = os.environ.get("LLM_MODEL_CHART") or MODEL_EDGES
 
 _client: Optional[OpenAI] = None
 
@@ -111,8 +114,15 @@ def _client_for(model: str):
     return get_client()
 
 
+def image_content(image: bytes, media_type: str, text: str) -> list:
+    """A user message made of one image and one piece of text, as OpenAI content parts."""
+    data = base64.standard_b64encode(image).decode("ascii")
+    return [{"type": "image_url", "image_url": {"url": f"data:{media_type};base64,{data}"}},
+            {"type": "text", "text": text}]
+
+
 def structured_completion(schema, *, system: str, content, model: str, effort: Optional[str] = None,
-                          max_tokens: int = 16000):
+                          max_tokens: int = 16000, temperature: Optional[float] = None):
     """Ask `model` to answer with an instance of the Pydantic `schema` and return it.
 
     `content` is the user message: a string, or a list of OpenAI content parts (text and
@@ -128,6 +138,8 @@ def structured_completion(schema, *, system: str, content, model: str, effort: O
         "messages": [{"role": "system", "content": system}, {"role": "user", "content": content}],
         "response_format": schema,
     }
+    if temperature is not None:
+        kwargs["temperature"] = temperature
     if effort:
         kwargs["extra_body"] = {"reasoning": {"effort": effort}}
     try:

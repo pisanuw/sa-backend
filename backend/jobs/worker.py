@@ -137,14 +137,10 @@ def process_extract_chart_job(job: Job, payload: dict):
     from backend.pipeline.chart_extract import ConsentRequired, ExtractionError, extract_chart
     from backend.pipeline.chart_result import build_chart_result
 
-    suffix = {"image/jpeg": ".jpg", "image/webp": ".webp"}.get(payload.get("image_mime"), ".png")
-    with tempfile.NamedTemporaryFile(suffix=suffix, delete=False) as tmp:
-        tmp.write(base64.b64decode(payload["image_b64"]))
-        tmp_path = tmp.name
-
     try:
         try:
-            x = extract_chart(tmp_path, allow_llm=bool(payload.get("allow_llm")))
+            x = extract_chart(base64.b64decode(payload["image_b64"]), payload.get("image_mime") or "image/png",
+                              allow_llm=bool(payload.get("allow_llm")))
         except ConsentRequired as e:
             fail_job(job, str(e))
             return
@@ -161,10 +157,6 @@ def process_extract_chart_job(job: Job, payload: dict):
     finally:
         job.payload = "{}"
         db.session.commit()
-        try:
-            os.remove(tmp_path)
-        except Exception:
-            pass
 
 
 # Circuit and lecture deck jobs show their error to the person. Errors they expect are written for

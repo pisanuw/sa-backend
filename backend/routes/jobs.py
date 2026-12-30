@@ -9,6 +9,7 @@ from backend.db import db
 from backend.models import Job
 from backend.auth import require_auth
 from backend.jobs.retention import purge_quietly
+from backend.jobs import quota
 
 jobs_bp = Blueprint("jobs", __name__)
 
@@ -194,6 +195,16 @@ def enqueue_extract_chart_job():
                      "Agree to that, or enter the data as a CSV instead.",
             "needs_ai_consent": True,
         }), 400
+
+    # Reading a chart can call the AI model, so each person gets an hourly allowance, counted from the
+    # jobs table like the circuit and lecture deck allowances.
+    try:
+        per_hour = int(os.environ.get("CHART_READS_PER_HOUR", "60"))
+    except ValueError:
+        per_hour = 60
+    if not quota.within(g.user_id, ("extract_chart",), per_hour):
+        return jsonify({"error": "You have read a lot of charts in the last hour. Please wait a while and try again, "
+                                 "or enter the data as a CSV."}), 429
 
     purge_quietly()  # keep old uploads out of the table even without a scheduled cleanup
     job = Job(

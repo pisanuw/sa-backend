@@ -145,7 +145,6 @@ def guest_extract_chart():
     request (guests have no job queue), keeps nothing, and is rate-limited per address.
     """
     import os
-    import tempfile
 
     from backend.chart_validation import ChartValidationError
     from backend.pipeline.chart_extract import ExtractionError, extract_chart, extraction_options
@@ -171,19 +170,10 @@ def guest_extract_chart():
     if len(data) > limit:
         return _error(413, f"Image is larger than {max(limit // (1024 * 1024), 1)} MB")
 
-    suffix = {"image/jpeg": ".jpg", "image/webp": ".webp"}.get(file.mimetype, ".png")
-    with tempfile.NamedTemporaryFile(suffix=suffix, delete=False) as tmp:
-        tmp.write(data)
-        path = tmp.name
     try:
-        x = extract_chart(path, allow_llm=False, mode="unichart")
+        x = extract_chart(data, file.mimetype, allow_llm=False, mode="unichart")
         return jsonify(build_chart_result(x)), 200
     except ExtractionError as e:
         return _error(502, str(e))
     except ChartValidationError as e:
         return _error(422, f"The chart could not be read as a table: {e}")
-    finally:
-        try:
-            os.remove(path)
-        except OSError:
-            pass
