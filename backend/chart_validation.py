@@ -119,6 +119,27 @@ def clean_config(raw, columns):
     return out
 
 
+def clean_chart_json(raw):
+    """The json_data of a chart STEM image: {"dataset", "config", "spec"?}, every part checked.
+
+    Accepts the object or its JSON text. A column the config names that the data lacks is dropped, and
+    the spec goes through the same narrow door as before. Raises ChartValidationError.
+    """
+    if isinstance(raw, str):
+        try:
+            raw = json.loads(raw)
+        except ValueError:
+            raise ChartValidationError("json_data is not valid JSON")
+    if not isinstance(raw, dict):
+        raise ChartValidationError("a chart's json_data must be an object with dataset and config")
+    dataset = clean_dataset(raw.get("dataset"))
+    out = {"dataset": dataset, "config": clean_config(raw.get("config"), dataset["columns"])}
+    spec = clean_spec(raw.get("spec"))
+    if spec:
+        out["spec"] = spec
+    return out
+
+
 def clean_spec(raw):
     """An optional Vega-Lite specification, stored so a shared link describes the chart the way its
     author did. This is deliberately a narrow door: the JSON is kept as-is (never executed here),

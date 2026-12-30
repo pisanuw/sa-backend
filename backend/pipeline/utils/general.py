@@ -10,7 +10,7 @@ def clean_ocr_text(text):
     
     return text
 
-# 🔹 Function to create final JSON structure with optional Gemini links
+# 🔹 Function to create final JSON structure with optional AI-predicted links
 def create_json_structure(yolo_objects, predicted_links=None):
     nodes = []
     edges = []

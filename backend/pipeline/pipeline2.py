@@ -61,7 +61,7 @@ def process_image(image_path, base_name=None):
 
     # 4. Full VLM edge inference
     edges = infer_edges_from_nodes_and_image(image_path, nodes)
-    print_memory("After Gemini Edge Inference")
+    print_memory("After AI Edge Inference")
 
     # 5. Final consistent schema
     final_json = create_structure(nodes, edges)

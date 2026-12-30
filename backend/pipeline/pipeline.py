@@ -7,7 +7,7 @@ from backend.pipeline.associate import associate_arrowheads, associate_edge_labe
 from backend.pipeline.utils.general import create_json_structure
 from backend.pipeline.detect import run_detection
 from backend.pipeline.utils.edges import consolidate_edges_debug
-from backend.pipeline.link_predictor import predict_links_from_gemini,predict_links_from_gemini_minimal2
+from backend.pipeline.link_predictor import predict_links_from_llm,predict_links_from_llm_minimal2
 
 import psutil
 
@@ -44,7 +44,7 @@ def process_image(image_path, base_name=None):
         if obj["class_name"] in ["rectangle", "circle", "diamond", "ellipse", "parallelogram", "hexagon", "cylinder"]:
             obj["id"] = f"node_{node_counter}"
             node_counter += 1
-    # Step 6: Build minimal inputs for Gemini link prediction
+    # Step 6: Build minimal inputs for AI link prediction
     nodes = [
         {
             "id": obj["id"],
@@ -70,10 +70,10 @@ def process_image(image_path, base_name=None):
         for obj in yolo_objects
         if obj["class_name"] in ["solid_edge", "dashed_edge"]
     ]
-    print_memory("Before Gemini Call")
-    print(f"🧠 Sending {len(nodes)} nodes and {len(edges)} edges to Gemini...")
-    predicted_links = predict_links_from_gemini_minimal2(nodes, edges, image_path)
-    print_memory("After Gemini Call")
+    print_memory("Before AI Call")
+    print(f"🧠 Sending {len(nodes)} nodes and {len(edges)} edges to the AI model...")
+    predicted_links = predict_links_from_llm_minimal2(nodes, edges, image_path)
+    print_memory("After AI Call")
 # Step 7: Generate final JSON structure (inject predicted links)
     final_json = create_json_structure(yolo_objects, predicted_links)
     print("✅ Flowchart JSON created")
@@ -82,7 +82,7 @@ def process_image(image_path, base_name=None):
    # json_data = create_json_structure(yolo_objects)
 
     # Step 7: Run link prediction
-    #json_data = predict_links_from_gemini(json_data, image_path)
+    #json_data = predict_links_from_llm(json_data, image_path)
 
     return final_json
 

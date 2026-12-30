@@ -1,8 +1,8 @@
 name: CI
 
 on:
-  # Pull requests get their own run, so push runs only for main (otherwise a
-  # branch in this repository with an open pull request is tested twice).
+  # Pull requests get their own run, so push runs only for main (otherwise a branch in this
+  # repository with an open pull request is checked twice).
   push:
     branches: [main]
   pull_request:
@@ -11,19 +11,29 @@ permissions:
   contents: read
 
 jobs:
-  test:
+  check:
     runs-on: ubuntu-latest
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
+      # The same Python as the Dockerfile.
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
           cache: pip
-      # The unit tests do not run the image pipeline, so skip its machine-learning stack
-      # (torch, YOLO, OpenCV, Google Vision and friends), which is large and slow to install.
-      - name: Install dependencies without the image pipeline
-        run: |
-          grep -vE '^(torch|torchvision|ultralytics|ultralytics-thop|opencv-python|google-cloud-vision|matplotlib|seaborn|scipy|pandas|sympy)==' requirements.txt > /tmp/requirements-ci.txt
-          python -m pip install -r /tmp/requirements-ci.txt
+          cache-dependency-path: requirements.txt
+      # OpenCV (pulled in by the image reading code) needs these, as in the Dockerfile.
+      - name: System libraries
+        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends libgl1 libglib2.0-0
+      # CPU-only torch, as in the Dockerfile: the default wheels bundle gigabytes of CUDA libraries.
+      - name: Install torch (CPU only)
+        run: pip install torch==2.7.0 torchvision==0.22.0 --index-url https://download.pytorch.org/whl/cpu
+      - name: Install requirements
+        run: pip install -r requirements.txt
+      # No model, network or real database is used: the tests run against a throwaway SQLite file and
+      # replace every model call. No secrets are set for this job.
       - name: Unit tests
         run: python -m unittest discover -s tests
+        env:
+          YOLO_CONFIG_DIR: ${{ runner.temp }}/yolo
+          MPLCONFIGDIR: ${{ runner.temp }}/matplotlib

@@ -29,6 +29,8 @@ EVENT_TYPES = {
     "Create_Scratch": CREATION,
     "Create_Image": CREATION,
     "Create_Chart": CREATION,
+    "Create_Circuit": CREATION,
+    "Create_Lecture_Deck": CREATION,
     "Upload_Image": CREATION,
     "Upload_Mermaid": CREATION,
     "Switch_Editor_Mode": CREATION,
@@ -49,6 +51,8 @@ EVENT_TYPES = {
     "Edge_Style_Changed": EDITOR,
     "Undo_Clicked": EDITOR,
     "Redo_Clicked": EDITOR,
+    "Circuit_Edited": EDITOR,
+    "Circuit_Edit_Requested": EDITOR,
 
     # -------------------------
     # VIEW / REPRESENTATION USE
@@ -63,6 +67,11 @@ EVENT_TYPES = {
     "Summary_Edited": VIEW,
     "Short_Alt_Edited": VIEW,
     "Long_Description_Edited": VIEW,
+    "Circuit_Connections_Viewed": VIEW,
+    "Circuit_Truth_Table_Viewed": VIEW,
+    "Circuit_Timing_Viewed": VIEW,
+    "Circuit_Latex_Viewed": VIEW,
+    "Circuit_Tactile_Downloaded": VIEW,
 
     # -------------------------
     # AI / GENERATION
@@ -110,6 +119,7 @@ EVENT_TYPES = {
     "Validation_Error": ERROR,
     "Upload_Failed": ERROR,
     "Image_Processing_Failed": ERROR,
+    "Circuit_Processing_Failed": ERROR,
     "Mermaid_Parse_Failed": ERROR,
     "Editor_Error": ERROR,
     "Publish_Error": ERROR,

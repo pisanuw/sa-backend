@@ -139,6 +139,77 @@ def get_owned_flowchart_or_404(flowchart_id: str) -> Flowchart:
     return r
 
 
+from backend.chart_validation import ChartValidationError, clean_chart_json
+from backend.image_types import (
+    CHART_TYPE,
+    CIRCUIT_TYPE,
+    DESCRIBED_TYPE,
+    FIXED_SHAPE_TYPES,
+    MAX_TYPE_LENGTH,
+)
+
+
+def json_data_for_type(flowchart_type, json_data, previous_json_data=None):
+    """The json_data to store for this kind of STEM image. Raises _CircuitRejected or
+    ChartValidationError (both become a 400)."""
+    if flowchart_type == CIRCUIT_TYPE:
+        return circuit_json_for_save(json_data, previous_json_data)
+    if flowchart_type == CHART_TYPE:
+        return clean_chart_json(json_data)
+    if flowchart_type == DESCRIBED_TYPE:
+        return {}  # nothing structured: the description is the content
+    return json_data
+
+
+def type_change_error(old, new):
+    """Why a row can't change from `old` to `new`, or None. The shape of json_data differs by kind."""
+    if old == new or (old not in FIXED_SHAPE_TYPES and new not in FIXED_SHAPE_TYPES):
+        return None
+    if old == CIRCUIT_TYPE:
+        return "A circuit can't be changed to another image type"
+    if new == CIRCUIT_TYPE:
+        return "An image can't be changed into a circuit; create a new circuit instead"
+    if old in FIXED_SHAPE_TYPES:
+        return f"A {old} image can't be changed to another image type"
+    return f"An image can't be changed into a {new} image; create a new one instead"
+
+
+class _CircuitRejected(Exception):
+    """A circuit save the server refused; becomes a 400 with the problems listed."""
+
+    def __init__(self, problems):
+        super().__init__(" ".join(problems))
+        self.problems = problems
+
+
+def circuit_json_for_save(json_data, previous_json_data=None, render: bool = True) -> dict:
+    """The json_data to store for a circuit row.
+
+    Every derived view (connections, truth tables, tactile SVG, LaTeX, preview) is rebuilt on the
+    server from the netlist the client sent, so nothing the browser renders is trusted.
+    """
+    from backend.circuits.storage import CircuitDataError, prepare_for_save
+
+    if isinstance(json_data, str):
+        try:
+            json_data = json.loads(json_data)
+        except ValueError:
+            raise _CircuitRejected(["json_data is not valid JSON."])
+    if isinstance(previous_json_data, str):
+        try:
+            previous_json_data = json.loads(previous_json_data)
+        except ValueError:
+            previous_json_data = None
+    try:
+        return prepare_for_save(json_data, previous_json_data, render=render)
+    except CircuitDataError as e:
+        raise _CircuitRejected(e.problems)
+
+
+def circuit_error(e: "_CircuitRejected"):
+    return jsonify({"error": "The circuit can't be saved: " + " ".join(e.problems), "problems": e.problems}), 400
+
+
 # -------------------------
 # Routes
 # -------------------------
@@ -212,6 +283,11 @@ def create_flowchart():
         if existing:
             return error(400, "Flowchart with this ID already exists")
 
+        flowchart_type = data.get("flowchart_type", "unknown")
+        if not isinstance(flowchart_type, str) or not flowchart_type or len(flowchart_type) > MAX_TYPE_LENGTH:
+            return error(400, f"flowchart_type must be text of at most {MAX_TYPE_LENGTH} characters")
+        json_data = json_data_for_type(flowchart_type, json_data)
+
         r = Flowchart(
             flowchart_id=flowchart_id,
             owner_id=g.user_id,
@@ -219,7 +295,7 @@ def create_flowchart():
             summary=summary,
             title=data.get("title"),
             short_alt=short_alt,
-            flowchart_type=data.get("flowchart_type", "unknown"),
+            flowchart_type=flowchart_type,
             image_public=bool(data.get("image_public", False)),
         )
         # The original goes to the image store (not the flowchart row); ImageError -> 400 below.
@@ -258,6 +334,12 @@ def create_flowchart():
         
         return jsonify(serialize_flowchart(r, include_json=False)), 201
 
+    except _CircuitRejected as e:
+        db.session.rollback()
+        return circuit_error(e)
+    except ChartValidationError as e:
+        db.session.rollback()
+        return error(400, f"The chart can't be saved: {e}")
     except ImageError as e:
         db.session.rollback()
         return error(400, str(e))
@@ -317,14 +399,25 @@ def update_flowchart(flowchart_id):
     try:
         data = request.get_json(silent=True) or {}
         r = get_owned_flowchart_or_404(flowchart_id)
-
-        had_summary_before = bool(r.summary and r.summary.strip())
         if not r:
             return error(404, "Flowchart not found")
 
+        had_summary_before = bool(r.summary and r.summary.strip())
+
+        # A circuit, a chart and a described image keep their kind: each has its own json_data shape.
+        if "flowchart_type" in data:
+            new_type = data["flowchart_type"]
+            if not isinstance(new_type, str) or not new_type or len(new_type) > MAX_TYPE_LENGTH:
+                return error(400, f"flowchart_type must be text of at most {MAX_TYPE_LENGTH} characters")
+            problem = type_change_error(r.flowchart_type, new_type)
+            if problem:
+                return error(400, problem)
+
         if "json_data" in data:
             jd = data["json_data"]
-            if isinstance(jd, str):
+            if r.flowchart_type in FIXED_SHAPE_TYPES:
+                r.json_data = json.dumps(json_data_for_type(r.flowchart_type, jd, r.json_data))
+            elif isinstance(jd, str):
                 # validate
                 json.loads(jd)
                 r.json_data = jd
@@ -369,6 +462,12 @@ def update_flowchart(flowchart_id):
             print("Created artifact snapshot:", snapshot.id)
         return jsonify(serialize_flowchart(r, include_json=True)), 200
 
+    except _CircuitRejected as e:
+        db.session.rollback()
+        return circuit_error(e)
+    except ChartValidationError as e:
+        db.session.rollback()
+        return error(400, f"The chart can't be saved: {e}")
     except ImageError as e:
         db.session.rollback()
         return error(400, str(e))

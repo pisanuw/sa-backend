@@ -9,6 +9,7 @@ from backend.db import db
 from backend.models import Job
 from backend.auth import require_auth
 from backend.jobs.retention import purge_quietly
+from backend.jobs import quota
 
 jobs_bp = Blueprint("jobs", __name__)
 
@@ -163,16 +164,71 @@ def chart_extraction_options():
     o = extraction_options()
     return jsonify({
         "local": o["local"],   # built-in reader: the image is not sent to a third party
-        "llm": o["llm"],       # AI model (Gemini via OpenRouter): needs the person's agreement
+        "llm": o["llm"],       # AI model (through OpenRouter): needs the person's agreement
         "mode": os.environ.get("CHART_EXTRACTOR") or ("unichart" if o["local"] else "llm"),
     }), 200
+
+
+@jobs_bp.route("/jobs/classify-image", methods=["POST"])
+@require_auth
+def enqueue_classify_image_job():
+    """Say what kind of figure one picture is (circuit, flowchart, tree, chart, ...), so the page can
+    offer the right way to read it. Form fields: `file`, and `allow_llm` = "true" only when the person
+    has agreed to send the picture to the AI model (through OpenRouter) this time; without it nothing
+    is sent. The job's result is {kind, stored_type, what}. It reads and saves nothing else."""
+    from backend import llm
+
+    file = request.files.get("file")
+    if not file or not file.filename:
+        return jsonify({"error": "No file provided"}), 400
+    if file.mimetype not in CHART_IMAGE_TYPES:
+        return jsonify({"error": "Upload a PNG, JPEG or WebP image"}), 400
+    if (request.form.get("allow_llm") or "").lower() != "true":
+        return jsonify({
+            "error": "Looking at this picture needs the AI model, which sends it to a third party. "
+                     "Agree to that, or choose the type yourself.",
+            "needs_ai_consent": True,
+        }), 400
+    if not llm.is_configured():
+        return jsonify({"error": "The AI model is not available right now. Choose the type yourself."}), 503
+
+    limit = _max_chart_image_bytes()
+    img_bytes = file.read(limit + 1)
+    if not img_bytes:
+        return jsonify({"error": "Empty file"}), 400
+    if len(img_bytes) > limit:
+        return jsonify({"error": f"Image is larger than {max(limit // (1024 * 1024), 1)} MB"}), 413
+
+    try:
+        per_hour = int(os.environ.get("CLASSIFY_PER_HOUR", "60"))
+    except ValueError:
+        per_hour = 60
+    if not quota.within(g.user_id, ("classify_image",), per_hour):
+        return jsonify({"error": "You have looked at a lot of pictures in the last hour. Please wait a while "
+                                 "and try again, or choose the type yourself."}), 429
+
+    purge_quietly()
+    job = Job(
+        type="classify_image",
+        payload=json.dumps({
+            "image_b64": base64.b64encode(img_bytes).decode("utf-8"),
+            "image_mime": file.mimetype,
+        }),
+        status="queued",
+        owner_id=g.user_id,
+    )
+    db.session.add(job)
+    db.session.commit()
+    run_inline_if_enabled(job)
+
+    return jsonify({"job_id": job.id, "status": job.status}), 201
 
 
 @jobs_bp.route("/jobs/extract-chart", methods=["POST"])
 @require_auth
 def enqueue_extract_chart_job():
     """Read a chart image into a table. Form fields: `file`, and `allow_llm` = "true" only when the
-    person has chosen to send the image to the AI model (Gemini through OpenRouter). Without it the
+    person has chosen to send the image to the AI model (through OpenRouter). Without it the
     image is never sent to a third party."""
     file = request.files.get("file")
     if not file or not file.filename:
@@ -194,6 +250,16 @@ def enqueue_extract_chart_job():
                      "Agree to that, or enter the data as a CSV instead.",
             "needs_ai_consent": True,
         }), 400
+
+    # Reading a chart can call the AI model, so each person gets an hourly allowance, counted from the
+    # jobs table like the circuit and lecture deck allowances.
+    try:
+        per_hour = int(os.environ.get("CHART_READS_PER_HOUR", "60"))
+    except ValueError:
+        per_hour = 60
+    if not quota.within(g.user_id, ("extract_chart",), per_hour):
+        return jsonify({"error": "You have read a lot of charts in the last hour. Please wait a while and try again, "
+                                 "or enter the data as a CSV."}), 429
 
     purge_quietly()  # keep old uploads out of the table even without a scheduled cleanup
     job = Job(

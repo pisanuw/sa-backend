@@ -8,7 +8,7 @@ import json
 
 from backend import llm
 
-def clean_gemini_response(response_text):
+def clean_llm_response(response_text):
     # Extract JSON from markdown code block
     match = re.search(r"```json\s*(\[.*?\])\s*```", response_text, re.DOTALL)
     if match:
@@ -99,7 +99,7 @@ Return only JSON.
 
 """
 
-def predict_links_from_gemini(json_data: dict, image_path: str) -> dict:
+def predict_links_from_llm(json_data: dict, image_path: str) -> dict:
     import json
 
     json_str = json.dumps(json_data, indent=4)
@@ -110,15 +110,15 @@ def predict_links_from_gemini(json_data: dict, image_path: str) -> dict:
         )
 
         # 🔥 Clean response before parsing
-        cleaned_text = clean_gemini_response(response_text)
+        cleaned_text = clean_llm_response(response_text)
 
         return json.loads(cleaned_text)
 
     except Exception as e:
-        print(f"❌ Gemini link prediction failed for {image_path}: {e}")
+        print(f"❌ Link prediction failed for {image_path}: {e}")
         return json_data  # fallback
 
-def predict_links_from_gemini_minimal(nodes: list, edges: list, image_path: str) -> list:
+def predict_links_from_llm_minimal(nodes: list, edges: list, image_path: str) -> list:
 
     try:
         # Compose minimal structure with labels
@@ -147,7 +147,7 @@ def predict_links_from_gemini_minimal(nodes: list, edges: list, image_path: str)
             image_path=image_path,
         )
 
-        print("📤 Raw Gemini response:\n")
+        print("📤 Raw model response:\n")
         print(response_text)
         
 
@@ -159,10 +159,10 @@ def predict_links_from_gemini_minimal(nodes: list, edges: list, image_path: str)
         return cleaned_text
 
     except Exception as e:
-        print(f"❌ Gemini link prediction failed for {image_path}: {e}")
+        print(f"❌ Link prediction failed for {image_path}: {e}")
         return []  # fallback
 
-def predict_links_from_gemini_minimal2(nodes: list, edges: list, image_path: str) -> list:
+def predict_links_from_llm_minimal2(nodes: list, edges: list, image_path: str) -> list:
 
     try:
         # Compose minimal structure with labels
@@ -183,7 +183,7 @@ def predict_links_from_gemini_minimal2(nodes: list, edges: list, image_path: str
             image_path=image_path,
         )
 
-        print("📤 Raw Gemini response:\n")
+        print("📤 Raw model response:\n")
         print(response_text)
         
 
@@ -195,7 +195,7 @@ def predict_links_from_gemini_minimal2(nodes: list, edges: list, image_path: str
         return cleaned_text
 
     except Exception as e:
-        print(f"❌ Gemini link prediction failed for {image_path}: {e}")
+        print(f"❌ Link prediction failed for {image_path}: {e}")
         return []  # fallback
 
 def build_edge_prompt(nodes: list) -> str:
@@ -248,7 +248,7 @@ GENERAL RULES:
 
 
 
-def call_gemini_edges(image_path: str, nodes: list[dict]) -> tuple[str | None, str | None]:
+def call_llm_edges(image_path: str, nodes: list[dict]) -> tuple[str | None, str | None]:
     try:
         text = llm.complete(
             build_edge_prompt(nodes),
@@ -260,9 +260,9 @@ def call_gemini_edges(image_path: str, nodes: list[dict]) -> tuple[str | None, s
         return None, str(e)[:500]
 
 
-def parse_gemini_edge_response(raw: str | None) -> tuple[dict | None, str | None]:
+def parse_llm_edge_response(raw: str | None) -> tuple[dict | None, str | None]:
     if raw is None:
-        return None, "No response from Gemini"
+        return None, "No response from the AI model"
 
     text = raw.strip()
 
@@ -280,7 +280,7 @@ def parse_gemini_edge_response(raw: str | None) -> tuple[dict | None, str | None
             parsed = {"edges": parsed}
 
         if not isinstance(parsed, dict):
-            return None, "Gemini returned non-dict JSON"
+            return None, "The AI model returned non-dict JSON"
 
         return parsed, None
 
@@ -289,8 +289,8 @@ def parse_gemini_edge_response(raw: str | None) -> tuple[dict | None, str | None
 
 
 def infer_edges_from_nodes_and_image(image_path: str, nodes: list[dict]) -> list[dict]:
-    raw, call_err = call_gemini_edges(image_path, nodes)
-    parsed, parse_err = parse_gemini_edge_response(raw)
+    raw, call_err = call_llm_edges(image_path, nodes)
+    parsed, parse_err = parse_llm_edge_response(raw)
 
     if parsed is None:
         raise RuntimeError(f"VLM edge inference failed: {call_err or parse_err}")

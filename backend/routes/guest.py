@@ -47,7 +47,7 @@ def get_guest_image():
 @guest_bp.route("/guest/image", methods=["PUT"])
 @require_guest
 def put_guest_image():
-    """Create the guest's one STEM image, or update it. Always shared publicly; no source image."""
+    """Create the guest's one STEM image, or update it. Shared by link only (not listed in Browse); no source image."""
     try:
         clean, err = validate_payload(request.get_json(silent=True) or {})
         if err:
@@ -70,8 +70,11 @@ def put_guest_image():
         r.flowchart_type = clean["flowchart_type"]
         r.image_data_url = None
         r.image_mime = None
+        r.image_id = None
         r.image_public = False
-        apply_sharing(r, "public")
+        # "link": a /p/<slug> permalink, but never listed in GET /repo, so anonymous uploads are
+        # not shown to everyone browsing the site until the owner signs in and chooses to list them.
+        apply_sharing(r, "link")
 
         db.session.commit()
         return jsonify(serialize_flowchart(r, include_json=True)), (201 if created else 200)
@@ -142,7 +145,6 @@ def guest_extract_chart():
     request (guests have no job queue), keeps nothing, and is rate-limited per address.
     """
     import os
-    import tempfile
 
     from backend.chart_validation import ChartValidationError
     from backend.pipeline.chart_extract import ExtractionError, extract_chart, extraction_options
@@ -168,19 +170,10 @@ def guest_extract_chart():
     if len(data) > limit:
         return _error(413, f"Image is larger than {max(limit // (1024 * 1024), 1)} MB")
 
-    suffix = {"image/jpeg": ".jpg", "image/webp": ".webp"}.get(file.mimetype, ".png")
-    with tempfile.NamedTemporaryFile(suffix=suffix, delete=False) as tmp:
-        tmp.write(data)
-        path = tmp.name
     try:
-        x = extract_chart(path, allow_llm=False, mode="unichart")
+        x = extract_chart(data, file.mimetype, allow_llm=False, mode="unichart")
         return jsonify(build_chart_result(x)), 200
     except ExtractionError as e:
         return _error(502, str(e))
     except ChartValidationError as e:
         return _error(422, f"The chart could not be read as a table: {e}")
-    finally:
-        try:
-            os.remove(path)
-        except OSError:
-            pass

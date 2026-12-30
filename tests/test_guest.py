@@ -49,16 +49,17 @@ class GuestTests(unittest.TestCase):
         self.assertEqual(self.c.get("/guest/image", headers={"X-Guest-Token": "short"}).status_code, 400)
         self.assertEqual(self.c.get("/guest/image", headers={"X-Guest-Token": "bad token!" * 5}).status_code, 400)
 
-    def test_no_image_yet_then_create_public(self):
+    def test_no_image_yet_then_create_link_only(self):
         h = self.h("c" * 40)
         self.assertIsNone(self.c.get("/guest/image", headers=h).get_json())
         r = self.c.put("/guest/image", json=body(), headers=h)
         self.assertEqual(r.status_code, 201, r.get_data(as_text=True))
         d = r.get_json()
-        self.assertEqual(d["sharing"], "public")
+        self.assertEqual(d["sharing"], "link")
         self.assertTrue(d["guest"])
         self.assertFalse(d["has_image"])
-        self.assertIn(d["flowchart_id"], {x["flowchart_id"] for x in self.c.get("/repo").get_json()})
+        # Reachable by its link, but not listed in Browse.
+        self.assertNotIn(d["flowchart_id"], {x["flowchart_id"] for x in self.c.get("/repo").get_json()})
         self.assertEqual(self.c.get(f"/p/{d['public_slug']}").status_code, 200)
 
     def test_one_image_per_token_updates_in_place(self):
@@ -82,7 +83,7 @@ class GuestTests(unittest.TestCase):
             json=body(sharing="private", image_data_url="data:image/png;base64,AAAA", image_public=True),
             headers=h,
         ).get_json()
-        self.assertEqual(d["sharing"], "public")
+        self.assertEqual(d["sharing"], "link")
         self.assertFalse(d["has_image"])
         self.assertFalse(d["image_public"])
 

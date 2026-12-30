@@ -15,7 +15,7 @@ os.environ.pop("K_SERVICE", None)
 
 from backend.app_factory import create_app  # noqa: E402
 from backend.db import db  # noqa: E402
-from backend.jobs.retention import EMPTY_PAYLOAD, purge_job_images  # noqa: E402
+from backend.jobs.retention import EMPTY_PAYLOAD, IMAGE_JOB_TYPES, purge_job_images  # noqa: E402
 from backend.jobs.worker import complete_job, fail_job  # noqa: E402
 from backend.models import Job  # noqa: E402
 
@@ -82,6 +82,23 @@ class RetentionTests(unittest.TestCase):
         self.assertNotEqual(pay(recent_done), EMPTY_PAYLOAD)
         self.assertNotEqual(pay(old_running), EMPTY_PAYLOAD)
         self.assertEqual(pay(abandoned), EMPTY_PAYLOAD)
+
+    def test_failed_circuit_reads_keep_no_image(self):
+        self.assertIn("process_circuit", IMAGE_JOB_TYPES)
+        # Emptied the moment the job fails...
+        jid = make("process_circuit", "running", 0)
+        fail_job(db.session.get(Job, jid), "Could not read a valid circuit from the image.")
+        self.assertEqual(db.session.get(Job, jid).payload, EMPTY_PAYLOAD)
+        # ...and by the purge for rows that never got there: failed before this existed, or left
+        # running by a crashed instance (abandoned after ABANDONED_HOURS).
+        old_failed = make("process_circuit", "failed", 5)
+        crashed = make("process_circuit", "running", 30)
+        running = make("process_circuit", "running", 0)
+        purge_job_images(older_than_hours=1)
+        pay = lambda i: db.session.get(Job, i).payload  # noqa: E731
+        self.assertEqual(pay(old_failed), EMPTY_PAYLOAD)
+        self.assertEqual(pay(crashed), EMPTY_PAYLOAD)
+        self.assertNotEqual(pay(running), EMPTY_PAYLOAD)
 
     def test_dry_run_changes_nothing_and_a_second_run_finds_nothing(self):
         jid = make("process_upload", "done", 5, with_result=True)

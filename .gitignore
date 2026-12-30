@@ -17,3 +17,7 @@ backend/data/
 # service-account credentials
 **/google-key.json
 *-key.json
+#*#
+.#*
+*~
+*.swp

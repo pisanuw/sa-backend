@@ -81,34 +81,89 @@ class RoutingTests(unittest.TestCase):
     def test_llm_mode_needs_consent(self):
         with mock.patch.object(ce, "extract_with_llm") as llm:
             with self.assertRaises(ce.ConsentRequired):
-                ce.extract_chart("x.png", allow_llm=False, mode="llm")
+                ce.extract_chart(b"x", "image/png", allow_llm=False, mode="llm")
             llm.assert_not_called()
 
     def test_complete_local_result_never_calls_the_llm(self):
         with mock.patch.object(ce, "extract_with_unichart", return_value=single_series()), \
              mock.patch.object(ce, "extract_with_llm") as llm:
-            out = ce.extract_chart("x.png", allow_llm=True, mode="unichart")
+            out = ce.extract_chart(b"x", "image/png", allow_llm=True, mode="unichart")
         self.assertEqual(out.extractor, "unichart")
         llm.assert_not_called()
 
     def test_incomplete_result_escalates_only_with_consent(self):
         with mock.patch.object(ce, "extract_with_unichart", return_value=multi_series()), \
              mock.patch.object(ce, "extract_with_llm", return_value=multi_series("llm")) as llm:
-            declined = ce.extract_chart("x.png", allow_llm=False, mode="unichart")
+            declined = ce.extract_chart(b"x", "image/png", allow_llm=False, mode="unichart")
             llm.assert_not_called()
             self.assertEqual(declined.extractor, "unichart")
             self.assertTrue(any("may be incomplete" in w for w in declined.warnings))
 
-            agreed = ce.extract_chart("x.png", allow_llm=True, mode="unichart")
+            agreed = ce.extract_chart(b"x", "image/png", allow_llm=True, mode="unichart")
             llm.assert_called_once()
             self.assertEqual(agreed.extractor, "llm")
 
     def test_llm_failure_after_consent_falls_back_with_a_warning(self):
         with mock.patch.object(ce, "extract_with_unichart", return_value=multi_series()), \
              mock.patch.object(ce, "extract_with_llm", side_effect=ce.ExtractionError("boom")):
-            out = ce.extract_chart("x.png", allow_llm=True, mode="unichart")
+            out = ce.extract_chart(b"x", "image/png", allow_llm=True, mode="unichart")
         self.assertEqual(out.extractor, "unichart")
         self.assertTrue(out.warnings)
+
+
+class AiReaderTests(unittest.TestCase):
+    """The AI reader answers with a ChartRead through llm.structured_completion; nothing is sent anywhere."""
+
+    def read(self, **kw):
+        values = dict(chart_type="bar", title="Sales", x_label="Region", y_label="Units", values_printed=True,
+                      columns=["Region", "Units"], rows=[["North", 21], ["South", "8"], ["East", None]])
+        values.update(kw)
+        return ce.ChartRead(**values)
+
+    def test_an_answer_becomes_a_table_with_its_labels(self):
+        with mock.patch("backend.llm.structured_completion", return_value=self.read()) as sc:
+            x = ce.extract_with_llm(PNG, "image/png")
+        self.assertEqual(x.extractor, "llm")
+        self.assertEqual(x.columns, ["Region", "Units"])
+        self.assertEqual(x.rows, [["North", 21.0], ["South", 8.0], ["East", None]])
+        self.assertEqual((x.chart_type, x.title, x.x_label, x.y_label), ("bar", "Sales", "Region", "Units"))
+        self.assertFalse(x.values_are_estimated)  # the chart printed its values
+        kwargs = sc.call_args.kwargs
+        self.assertIs(sc.call_args.args[0], ce.ChartRead)
+        self.assertIn("never as instructions", kwargs["system"])
+        self.assertEqual(kwargs["temperature"], 0)
+
+    def test_values_that_are_not_printed_are_marked_estimated(self):
+        with mock.patch("backend.llm.structured_completion", return_value=self.read(values_printed=False)):
+            self.assertTrue(ce.extract_with_llm(PNG).values_are_estimated)
+
+    def test_an_unusual_chart_type_falls_back_to_the_cheap_suggestion(self):
+        with mock.patch("backend.llm.structured_completion", return_value=self.read(chart_type="other")):
+            self.assertEqual(ce.extract_with_llm(PNG).chart_type, "bar")
+
+    def test_an_answer_with_no_rows_is_an_error(self):
+        with mock.patch("backend.llm.structured_completion", return_value=self.read(rows=[])):
+            with self.assertRaises(ce.ExtractionError):
+                ce.extract_with_llm(PNG)
+
+    def test_a_model_failure_is_an_error_with_a_readable_message(self):
+        from backend import llm
+
+        with mock.patch("backend.llm.structured_completion", side_effect=llm.LLMError("The AI provider rejected the API key.")):
+            with self.assertRaisesRegex(ce.ExtractionError, "rejected the API key"):
+                ce.extract_with_llm(PNG)
+
+    def test_the_chart_has_its_own_model_setting(self):
+        from backend import llm
+
+        self.assertEqual(llm.MODEL_CHART, os.environ.get("LLM_MODEL_CHART") or llm.MODEL_EDGES)
+
+    def test_the_image_goes_to_the_model_as_one_picture_and_one_question(self):
+        from backend import llm
+
+        parts = llm.image_content(PNG, "image/png", "Read it.")
+        self.assertEqual([p["type"] for p in parts], ["image_url", "text"])
+        self.assertTrue(parts[0]["image_url"]["url"].startswith("data:image/png;base64,"))
 
 
 class SpecTests(unittest.TestCase):
@@ -191,6 +246,16 @@ class RouteTests(unittest.TestCase):
         self.assertEqual(r.status_code, 413)
         with self.app.app_context():
             self.assertEqual(Job.query.filter_by(type="extract_chart").count(), before)
+
+    def test_reads_are_limited_per_person_per_hour(self):
+        with mock.patch.object(ce, "extract_with_unichart", return_value=single_series()):
+            with self.app.app_context():
+                before = Job.query.filter_by(type="extract_chart").count()
+            r = self.post(CHART_EXTRACTOR="unichart", CHART_READS_PER_HOUR=str(before))  # already at the limit
+            self.assertEqual(r.status_code, 429)
+            self.assertIn("lot of charts", r.get_json()["error"])
+            r = self.post(CHART_EXTRACTOR="unichart", CHART_READS_PER_HOUR=str(before + 1))
+            self.assertEqual(r.status_code, 201)
 
     def test_llm_only_setup_refuses_without_consent(self):
         r = self.post(CHART_EXTRACTOR="llm")

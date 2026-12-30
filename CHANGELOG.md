@@ -9,6 +9,91 @@ database change lists the migration to run **before** deploying (`make migrate`)
 ### Added
 - CI (GitHub Actions): the unit tests on Python 3.12 on every pull request and push to `main`, installed
   without the image pipeline's machine-learning packages.
+- `POST /jobs/classify-image`: says what kind of figure one picture is (circuit, flowchart, tree,
+  binary tree, linked list, chart, other diagram, or decorative picture, among others) so a page can offer the right way
+  to read it. It needs `allow_llm=true` on every request (without it nothing is sent and the answer is
+  400 with `needs_ai_consent`), is limited per person per hour (`CLASSIFY_PER_HOUR`, default 60), reads
+  and saves nothing else, and drops the picture from the job afterwards. The result is
+  `{kind, stored_type, what}`; `stored_type` is the `flowchart_type` to save it under (other diagrams
+  and photos are saved as `described`). New setting `LLM_MODEL_CLASSIFY`, default the summary model.
+- `backend/figure_kinds.py`: the one list of figure kinds and what each is stored as, chosen to match
+  what lecture slides actually hold (circuit, flowchart, tree, binary tree, linked list, chart, table,
+  equation, other diagram, illustration, photograph, decorative). It replaces `describe_only`, which older
+  slide detections still carry and which is read as a described image. Slide detection uses it, so it
+  also tells trees, binary trees and linked lists apart. Decks still make boxes only for circuits.
+- Slide detection treats a figure made of connected parts as one box, marks decorative pictures, and
+  keeps a `context` for each figure: the slide's own title, caption or nearby text, saved with the slide's
+  detection list so the description step can use it later. No migration (regions are stored as JSON).
+- Continuous integration (GitHub Actions, `.github/workflows/ci.yml`): the unit tests run on every pull
+  request and every push to `main`, in a job called `check`, on Python 3.12 with CPU-only torch like the
+  Docker image. Until now the backend tests only ran when someone ran `make test`. Add `check` as a
+  required status check in the branch ruleset so a failing run blocks the merge.
+- Charts and described images can be saved as STEM images (`POST` and `PUT /flowcharts` with
+  `flowchart_type` `"chart"` or `"described"`), so they share the same title, short alt text, long
+  description, original picture, sharing, `/p/` page and Browse listing as every other image. A chart
+  row's `json_data` is `{dataset, config, spec?}`, checked by the same rules as `POST /charts`
+  (a bad table, a setting naming a missing column or a spec that could fetch something is refused with a
+  400). A described image keeps no structure: its `json_data` is always `{}`. Nothing is migrated and
+  `/charts` and `/longdesc` are unchanged; this only makes the new rows possible.
+- A saved image can no longer change between kinds (circuit, chart, described, or an ordinary
+  flowchart-style type), because its `json_data` would stop matching. Circuits already behaved this way
+  and keep their messages. `flowchart_type` must be text of at most 16 characters.
+- Guests cannot save charts or described images (they need an account, like circuits).
+
+### Changed
+- Reading a chart picture with the AI model now works like the circuit and deck reads. The model
+  answers in a fixed shape (`ChartRead`) that is checked, so a malformed answer is refused instead of
+  parsed by hand. The prompt moved to `pipeline/prompts/chart.md` and tells the model to treat text in
+  the picture as content, never instructions. The chart reader takes the image bytes, so the job and
+  guest route no longer write a temporary file. Failures show a readable message instead of raw error
+  text, and the read no longer retries three times inside one request.
+- New setting `LLM_MODEL_CHART` for the chart model. It defaults to `LLM_MODEL_EDGES`, which charts
+  used before, so nothing changes until you set it.
+- `POST /jobs/extract-chart` is limited per person per hour (`CHART_READS_PER_HOUR`, default 60) and
+  answers 429 past that, counted from the jobs table like the circuit and deck allowances. Nothing
+  else about consent (`allow_llm`) changed.
+
+### Removed
+- Direct Google Gemini access. `GEMINI_API_KEY` and `GEMINI_BASE_URL` are no longer read, and every
+  AI call goes through OpenRouter (`ACCESSFLOW_OPENROUTER_API_KEY`). If `GEMINI_API_KEY` is still set
+  on a deployment it is ignored. Detach it from the service, then delete the secret. The default
+  model for edges and summaries is unchanged (`google/gemini-3.1-flash-lite`, now via OpenRouter).
+
+### Added
+- `cloudbuild.yaml`, `make image` and `make deploy-image`: build the container in Cloud Build with its
+  layers cached (so a code-only change skips the torch and package installs) and deploy the same image to
+  staging, then production. The `gcloud run deploy --source` command still works. Untested until the first run.
+- Finding diagrams on a slide now says what kind of figure each one is (`diagram_type`: `circuit`,
+  `flowchart`, `chart`, `other_diagram`, ... see `backend/figure_kinds.py`), kept with the slide's detection list
+  (`regions` in `GET /lecture-decks/<id>`). Only circuits still get a box; the other kinds are listed
+  and not read yet. The first step toward one deck upload for every kind of image. No migration.
+- Logic circuits as a STEM image type, `circuit` ([docs/circuits.md](docs/circuits.md)). An image of
+  a circuit is read into a netlist by an AI model; connections, Boolean expressions, truth, state and
+  timing tables, a tactile schematic with its key (braille drawn as dots), CircuiTikZ source with an
+  optional rendered preview, and a long description are built from it.
+  - Stored as a `flowchart` row, so sharing, `/p/` links, Browse and the editor work unchanged. On
+    every save the server rebuilds all views from the netlist; a bad netlist is a 400 with
+    `problems`. Guests can't save circuits, and a row can't change into or out of `circuit`.
+  - `GET /circuits/options`, `POST /jobs/process-circuit`, `POST /flowcharts/<id>/circuit/edit`
+    (change a circuit in words) and `POST /circuits/preview`.
+  - Default model Claude Haiku 5.5 through OpenRouter (`LLM_MODEL_CIRCUIT`), a choice that can be
+    changed. Needs `ACCESSFLOW_OPENROUTER_API_KEY`.
+  - `backend/llm.py` gains `structured_completion()` (pydantic-typed answers).
+  - Circuit research event types (`Create_Circuit`, `Circuit_*_Viewed`, `Circuit_Edited`, ...).
+  - Hourly allowances per person (`CIRCUIT_JOBS_PER_HOUR`, `DECK_*_PER_HOUR`) are counted from
+    recent rows in the jobs table, so they hold across Cloud Run instances. TeX previews run with a
+    minimal environment (no API keys); `TEX_ENV_PASSTHROUGH` adds names when a deployment needs them.
+  - The Docker image installs Tectonic (a pinned, checksum-verified release) and fills its package cache
+    at build time, so circuit previews render on Cloud Run. The build runs a sample compile and fails if
+    nothing renders. The image is larger and the build slower.
+- Lecture decks ([docs/lecture-decks.md](docs/lecture-decks.md)): a TA uploads a PDF or links
+  Google Slides, Drive or Dropbox, checks the circuits found on each slide, confirms each as its own
+  circuit STEM image, and shares the deck at `/d/<slug>`. Routes under `/lecture-decks`, kept apart
+  from the slide decks proposed in backend PR #5. PDFs render in a memory- and time-limited child
+  process; each box is read at most twice; confirming answers 409 listing anything missing.
+  Tables `lecture_decks`, `lecture_slides` and `lecture_diagrams`, **migration 0008 — run
+  `make migrate` before deploying**. New dependency: `pypdfium2`.
+- 404, 405 and 413 errors are answered as JSON like every other API error, instead of HTML pages.
 - Chart image upload: a picture of a chart becomes an editable data table, a suggested chart type
   and a Vega-Lite spec.
   - `POST /jobs/extract-chart` (signed in) and `POST /guest/extract-chart` (no account);
@@ -64,6 +149,9 @@ database change lists the migration to run **before** deploying (`make migrate`)
   the app that called them directly must switch to the `/jobs/...` routes and send a Bearer token.
 
 ### Security
+- Deck links are fetched with every redirect checked (public addresses and standard ports only),
+  connecting to the address that was checked. Circuit images over 40 megapixels and PDFs over the
+  page, size, memory or time limits are refused.
 - Images sent to the AI model for chart extraction need the person's agreement for that upload; the
   server refuses without it, and guests (no account) can never reach the AI model.
 - Rate limits no longer trust a forged `X-Forwarded-For`. The address is now the one the platform appended
@@ -74,6 +162,8 @@ database change lists the migration to run **before** deploying (`make migrate`)
   per-account hourly limit and a cap of 100 stored images.
 
 ### Fixed
+- Lecture decks: a box found by the model and then moved by the person was deleted when circuits were
+  found again on that slide. A moved box now counts as the person's own (`origin` is `drawn`).
 - `POST /longdesc` returned 500 for every request: `long_descriptions.owner_id` is NOT NULL and the route
   never set it. It now stores a placeholder owner (`anonymous`; the /ld page has no sign-in). Because the
   endpoint is open to anyone, it also validates sizes (alt text 2,000 characters, description 50,000, title
