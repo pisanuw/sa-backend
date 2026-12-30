@@ -16,7 +16,7 @@ database change lists the migration to run **before** deploying (`make migrate`)
   and photos are saved as `described`). New setting `LLM_MODEL_CLASSIFY`, default the summary model.
 - `backend/figure_kinds.py`: the one list of figure kinds and what each is stored as, chosen to match
   what lecture slides actually hold (circuit, flowchart, tree, binary tree, linked list, chart, table,
-  other diagram, illustration, photograph, decorative). It replaces `describe_only`, which older
+  equation, other diagram, illustration, photograph, decorative). It replaces `describe_only`, which older
   slide detections still carry and which is read as a described image. Slide detection uses it, so it
   also tells trees, binary trees and linked lists apart. Decks still make boxes only for circuits.
 - Slide detection treats a figure made of connected parts as one box, marks decorative pictures, and

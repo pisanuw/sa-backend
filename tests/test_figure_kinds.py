@@ -34,7 +34,7 @@ class KindListTests(unittest.TestCase):
         self.assertEqual(stored_type("chart"), CHART_TYPE)
         for kind in ("flowchart", "tree", "bt", "ll"):
             self.assertEqual(stored_type(kind), kind)
-        for kind in ("table", "other_diagram", "illustration", "photograph", "decorative"):
+        for kind in ("table", "equation", "other_diagram", "illustration", "photograph", "decorative"):
             self.assertEqual(stored_type(kind), DESCRIBED_TYPE)
         # Slide detections saved before the list changed used describe_only; they still map somewhere.
         for kind in ("describe_only", "something new"):
@@ -46,7 +46,7 @@ class KindListTests(unittest.TestCase):
         self.assertEqual([k for k in FIGURE_KINDS if not needs_description(k)], ["decorative"])
 
     def test_the_list_follows_what_lecture_slides_hold(self):
-        for kind in ("table", "illustration", "photograph", "decorative"):
+        for kind in ("table", "equation", "illustration", "photograph", "decorative"):
             self.assertIn(kind, FIGURE_KINDS)
         self.assertNotIn("describe_only", FIGURE_KINDS)
 

@@ -9,6 +9,7 @@ Choose the single best `kind`:
 - `ll`: a linked list, nodes in a single chain each pointing to the next.
 - `chart`: a bar, line, pie, scatter, histogram or box plot, with axes or a legend.
 - `table`: rows and columns of values or text, with or without a photo or diagram beside it.
+- `equation`: a math equation or formula, on its own or with a few words of explanation.
 - `other_diagram`: any other diagram with structure worth describing: a labelled anatomy or biology diagram, state diagrams, block diagrams, timing diagrams, analog circuits, K-maps, infographics, graphs of nodes and edges that are not trees or lists.
 - `illustration`: a drawing or painting, a labelled figure of a thing, a comic strip.
 - `photograph`: a photograph, micrograph, screenshot or video frame, or a grid of them.

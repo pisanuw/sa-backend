@@ -13,6 +13,7 @@ visualizations, tables and infographics.
   ll             a linked list: nodes in a chain, each pointing to the next
   chart          a bar, line, pie, scatter or similar chart with axes or a legend
   table          rows and columns of values or text
+  equation       a math equation or formula
   other_diagram  any other diagram with structure but no reader here (labelled anatomy or biology
                  diagram, state or block diagram, timing diagram, analog circuit, K-map, infographic)
   illustration   a drawing or painting, a labelled figure of a thing, a comic strip
@@ -31,7 +32,7 @@ from typing import Literal, get_args
 from backend.image_types import CHART_TYPE, CIRCUIT_TYPE, DESCRIBED_TYPE
 
 FigureKind = Literal[
-    "circuit", "flowchart", "tree", "bt", "ll", "chart", "table",
+    "circuit", "flowchart", "tree", "bt", "ll", "chart", "table", "equation",
     "other_diagram", "illustration", "photograph", "decorative",
 ]
 FIGURE_KINDS = get_args(FigureKind)
@@ -45,6 +46,7 @@ STORED_TYPE = {
     "ll": "ll",
     "chart": CHART_TYPE,
     "table": DESCRIBED_TYPE,
+    "equation": DESCRIBED_TYPE,
     "other_diagram": DESCRIBED_TYPE,
     "illustration": DESCRIBED_TYPE,
     "photograph": DESCRIBED_TYPE,
