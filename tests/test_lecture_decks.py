@@ -171,6 +171,10 @@ class DeckFlowTests(unittest.TestCase):
         self.assertEqual(r.status_code, 400)
         self.assertIn("larger than", r.get_json()["error"])
 
+    # The limit is an address-space limit (RLIMIT_AS) set in the rendering child process. Linux enforces
+    # it, which is where this runs in production and in CI; macOS does not, so a PDF is never refused
+    # there and the 201 below is the answer.
+    @unittest.skipIf(sys.platform == "darwin", "macOS does not enforce RLIMIT_AS")
     def test_a_pdf_that_needs_too_much_memory_is_refused(self):
         with _Env(DECK_RENDER_MEMORY_MB="60"):
             r = self.upload(pdf(0))
