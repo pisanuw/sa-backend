@@ -7,6 +7,10 @@ database change lists the migration to run **before** deploying (`make migrate`)
 ## [Unreleased]
 
 ### Added
+- Continuous integration (GitHub Actions, `.github/workflows/ci.yml`): the unit tests run on every pull
+  request and every push to `main`, in a job called `check`, on Python 3.12 with CPU-only torch like the
+  Docker image. Until now the backend tests only ran when someone ran `make test`. Add `check` as a
+  required status check in the branch ruleset so a failing run blocks the merge.
 - Charts and described images can be saved as STEM images (`POST` and `PUT /flowcharts` with
   `flowchart_type` `"chart"` or `"described"`), so they share the same title, short alt text, long
   description, original picture, sharing, `/p/` page and Browse listing as every other image. A chart

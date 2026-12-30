@@ -148,6 +148,17 @@ To mimic production: `.venv/bin/gunicorn backend.wsgi:app --bind 127.0.0.1:4999 
 
 `.env` and `*google-key.json` are git-ignored. Never commit credentials.
 
+## Tests and CI
+
+`make test` runs the unit tests locally. The same tests run on every pull request and every push to
+`main` in GitHub Actions (`.github/workflows/ci.yml`, job `check`, Python 3.12, CPU-only torch like
+the Docker image). They use a throwaway SQLite file, replace every model call and need no secrets.
+
+Branch protection (the `main` ruleset in Settings -> Rules) should require the `check` status and
+"branch up to date before merging", with an empty bypass list. A required check only appears in the
+ruleset's list after it has run once on a pull request. One test (the PDF memory limit) is skipped on
+macOS, which does not enforce the address-space limit it checks; it runs on Linux.
+
 ## Database migrations
 
 Models in `backend/models.py` are the source of truth; Alembic generates and
