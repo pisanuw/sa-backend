@@ -19,7 +19,7 @@ from datetime import datetime, timedelta
 from backend.db import db
 from backend.models import Job
 
-IMAGE_JOB_TYPES = ("process_upload", "extract_chart", "process_circuit")
+IMAGE_JOB_TYPES = ("process_upload", "extract_chart", "process_circuit", "classify_image")
 EMPTY_PAYLOAD = "{}"
 ABANDONED_HOURS = 24
 

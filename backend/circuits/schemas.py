@@ -8,6 +8,8 @@ from typing import Literal
 
 from pydantic import BaseModel, Field, model_validator
 
+from backend.figure_kinds import FigureKind
+
 GateType = Literal[
     "AND", "OR", "NOT", "NAND", "NOR", "XOR", "XNOR", "BUF",
     # Blocks (see backend/circuits/blocks.py)
@@ -207,7 +209,8 @@ class ConvertResponse(BaseModel):
 # --- Slide decks: finding circuits on a slide ---------------------------------
 
 
-DiagramType = Literal["circuit", "flowchart", "chart", "other_diagram", "describe_only"]
+# The same kinds the single-image classifier uses (backend.figure_kinds).
+DiagramType = FigureKind
 
 
 class DetectedRegion(BaseModel):
@@ -229,12 +232,20 @@ class DetectedRegion(BaseModel):
     diagram_type: DiagramType | None = Field(
         default=None,
         description="What kind of figure this is. circuit: a digital logic circuit (see in_scope). flowchart: boxes and "
-        "arrows showing steps, decisions or flow. chart: a bar, line, pie or scatter chart with axes or a legend. "
-        "other_diagram: any other diagram with structure worth describing (state diagram, block diagram, tree, "
-        "timing diagram, analog circuit, truth table, K-map). describe_only: a photo, illustration or picture with "
-        "no structure to extract.",
+        "arrows showing steps, decisions or flow. tree: one root, every other node has one parent. bt: a binary tree. "
+        "ll: a linked list. chart: a bar, line, pie or scatter chart with axes or a legend. table: rows and columns of "
+        "values or text. other_diagram: any other diagram with structure worth describing (labelled anatomy or biology "
+        "diagram, state or block diagram, timing diagram, analog circuit, K-map, infographic). illustration: a drawing or "
+        "painting, a labelled figure of a thing, a comic strip. photograph: a photograph, micrograph, screenshot or "
+        "video frame. decorative: a logo, headshot, border or other picture with no instructional content.",
     )
     what: str = Field(description="A few words saying what is in the box, e.g. 'hand-drawn full adder', 'RC low-pass filter'.")
+    context: str = Field(
+        default="",
+        description="One or two sentences copied or condensed from the slide that someone needs to understand this "
+        "figure: the slide's title, the figure's caption, or the nearby text that names or explains it. Empty if the "
+        "slide gives none. Only text that is on the slide; never invent any.",
+    )
 
     @model_validator(mode="after")
     def _agree(self):

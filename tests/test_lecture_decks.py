@@ -244,7 +244,8 @@ class DeckFlowTests(unittest.TestCase):
             region([100, 100, 400, 400], "a circuit", diagram_type="circuit", in_scope=True),
             region([500, 100, 900, 400], "a flowchart", diagram_type="flowchart", in_scope=False),
             region([100, 500, 400, 900], "a bar chart", diagram_type="chart", in_scope=False),
-            region([500, 500, 900, 900], "a photo", diagram_type="describe_only", in_scope=False),
+            region([500, 500, 900, 900], "a photo", diagram_type="photograph", in_scope=False,
+                   context="  Figure 3. A section through the heart.  "),
         ])
         provider = mock.Mock()
         provider.detect_circuits.return_value = found
@@ -256,7 +257,10 @@ class DeckFlowTests(unittest.TestCase):
         deck = self.deck(d["deck_id"])
         self.assertEqual([x["box"] for x in deck["diagrams"] if x["page"] == 1], [[100, 100, 400, 400]])
         self.assertEqual([r["diagram_type"] for r in deck["slides"][0]["regions"]],
-                         ["circuit", "flowchart", "chart", "describe_only"])
+                         ["circuit", "flowchart", "chart", "photograph"])
+        # The slide's own words about a figure are kept with it, trimmed, for describing it later.
+        self.assertEqual([r["context"] for r in deck["slides"][0]["regions"]],
+                         ["", "", "", "Figure 3. A section through the heart."])
 
     def test_the_figure_type_and_in_scope_never_disagree(self):
         from backend.circuits.schemas import DetectedRegion
